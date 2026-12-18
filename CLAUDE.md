@@ -1,0 +1,140 @@
+# Forge à stuffs Dofus : cahier des charges pour Claude Code
+
+Ce fichier est la référence du projet. Lis-le en entier avant de modifier quoi que ce soit.
+L'utilisateur parle français, joue sur Windows et teste aussi sur iPhone. Réponds-lui en français.
+
+## 1. Le but
+
+Un optimiseur de stuffs Dofus 3.8, façon DofusBook, mais qui **trouve lui-même la meilleure panoplie**
+pour une demande : classe, niveau, éléments (un ou plusieurs), dommages de poussée, PvP ou PvM,
+objectif (équilibré, dégâts, survie, sagesse, prospection), minimums de PA/PM/PO, objets exclus.
+
+L'utilisateur veut **tout voir et que tout soit exact** : chaque objet ajouté change les totaux
+exactement comme en jeu (une cape +100 Vitalité donne +100 Vitalité et +100 PV au personnage),
+le détail de chaque stat, une estimation des dégâts de chaque sort, les parchemins réglables.
+
+## 2. Ce qui existe déjà (fonctionne et testé)
+
+```
+server.py            serveur local (Python, bibliothèque standard + OR-Tools) : sert web/ et POST /api/solve
+lancer.bat           double-clic sous Windows : installe si besoin et lance le serveur
+solver/reqsolve.py   solveur EXACT (CP-SAT) d'une demande, toute classe/tout niveau ; formules = web/core.js
+web/index.html       le site (mobile d'abord) : formulaire de demande, stuff, stats, objets, comparaison
+web/core.js          moteur JS : totaux, conditions, score, optimiseur local (recherche locale + panoplies)
+web/app.js           interface ; détecte /api/health pour activer le bouton « Calcul exact »
+web/db.json          base : 3 815 équipements, 534 panoplies, 20 classes (champ ic = icône dans img/items.webp)
+web/presets.json     144 stuffs Iop 150-155 précalculés (4 éléments × hybride/do pou × 3 objectifs × 6 PA/PM)
+web/img/             items.webp (planche 64 colonnes × cases de 48 px), stats/*.png, classes/<id>.png
+tools/prep.py        données brutes dofusdude -> data/db.json (normalisation des stats et conditions)
+tools/build_assets.py  planche d'icônes (chemins sources à adapter : voir tâche T1)
+tools/export_site.py   ancien export (dépend de tools/legacy) ; à remplacer par tools/update.py
+tools/legacy/        première version (Iop 150) : modèle, CP-SAT, lots, affinage. Référence seulement.
+data/raw/            données brutes 3.8 : equipment_raw.json, sets_raw.json, breeds.json, icon_index.json
+```
+
+Vérifications déjà faites :
+- Le JS (web/core.js) et le Python (solver/reqsolve.py) donnent le même score (écart < 0,05).
+- Les 144 stuffs précalculés respectent toutes les règles d'équipement.
+- L'optimiseur du navigateur atteint environ 99,7 % de l'optimum exact (test Iop Terre 155).
+- Bout en bout : `python server.py`, bouton « Calcul exact » → optimum prouvé en environ 30 s.
+
+## 3. Règles du jeu déjà appliquées (à garder)
+
+- Emplacements : coiffe, cape, amulette, ceinture, bottes, arme, bouclier, familier/monture (un seul
+  pour les deux), 2 anneaux distincts, 6 Dofus/trophées distincts. Les trophées mineur/normal/majeur
+  d'un même type se cumulent ; deux trophées identiques, non.
+- Conditions d'équipement (arbres ET/OU) évaluées sur les totaux du personnage, y compris
+  « Bonus de panoplies < 2 » des trophées de 3e génération : la somme sur les panoplies de
+  max(0, objets portés − 1) doit être ≤ 1.
+- Bonus de panoplie : valeur totale pour le nombre d'objets portés (pas incrémentale).
+- Les 20 classes ont les mêmes coûts de caractéristiques en 3.8 : paliers 1/2/3/4 points par stat
+  aux seuils 0/100/200/300 ; Vitalité 1 pour 1 ; Sagesse 3 pour 1. 6 PA (7 dès le niveau 100), 3 PM.
+- PV = 50 + 5 × niveau + Vitalité.
+- Objets exclus d'office : objets de PNJ/MJ (sans recette et anormalement forts : voir _blacklist
+  dans tools/legacy/optimize.py, champ `bl` dans db.json). Dofus « rares » (champ `rare`) masqués
+  sauf case cochée. Objets à condition impossible (alignement) ignorés.
+
+## 4. Le modèle de score actuel (identique en JS et Python)
+
+- Dégâts/tour par élément = PA × 11 × (100 + stat + puissance)/100 × (1 + 0,2 × c)
+  + PA/3,5 × (dommages + dommages élément + c × do crit), avec c = min(1, (15 + %crit)/100).
+  En multi-éléments : moyenne des éléments choisis.
+- Poussée = (niveau/2 + 32 + do pou) × cases/4 (0, 4 ou 8 cases bloquées par tour).
+- Facteur PM : 1 + 0,08 × (min(PM, 7) − 5).
+- Survie : PV / (1 − rés% moyenne (plafond 50) − rés fixes moyennes/400) + 0,5 × rés poussée + 0,5 × rés crit.
+- Équilibré = 2 × (w × D/Dref + (1−w) × E/Eref), refs = meilleurs stuffs « dégâts » et « survie »
+  de la même demande. En PvP équilibré, aucune résistance négative.
+- Le solveur exact linéarise autour du meilleur stuff connu (3 itérations), puis affine par recherche
+  locale sur le vrai score.
+
+Ce modèle est **générique** : il ne connaît pas les sorts des classes. C'est la plus grosse limite
+(tâche T3).
+
+## 5. Ce que l'utilisateur a demandé (à faire, dans cet ordre)
+
+### T1. Mise à jour à chaque patch : `python tools/update.py`
+- Télécharger depuis l'API dofusdude (`https://api.dofusdu.de/dofus3/v1/fr/items/equipment/all`,
+  `/sets/all`) ; les classes et sorts depuis l'API DofusDB (`https://api.dofusdb.fr/breeds`,
+  `/spells`, `/spell-levels`, pages de 50 avec `$skip`).
+- Télécharger **toutes** les icônes (`image_urls.icon` de chaque objet) : 745 manquent aujourd'hui
+  (montures et objets récents). Reconstruire web/img/items.webp et le champ `ic`.
+- Recalculer `bl`, `rare`, `classes`, puis écrire web/db.json. Remplacer prep/build_assets/export_site.
+- Afficher un résumé : objets ajoutés, retirés, modifiés depuis la version précédente.
+- Le PC de l'utilisateur a un accès Internet normal : pas besoin de contourner quoi que ce soit.
+
+### T2. Tout voir, tout exact (priorité de l'utilisateur)
+- **Parchemins réglables** par stat (Force, Intelligence, Chance, Agilité, Vitalité, Sagesse : 0 à 100,
+  100 par défaut) et **répartition des points** de caractéristique : automatique (dans les éléments
+  choisis) ou manuelle, avec les paliers.
+- **Détail de chaque stat** : en touchant une stat, voir d'où elle vient (base, points, parchemins,
+  chaque objet, bonus de panoplie, exos, forgemagie). Ajouter un objet +100 Vitalité doit afficher
+  exactement +100 Vitalité et +100 PV.
+- Jet de chaque objet réglable (min, max, valeur précise) en plus de « parfaits/moyens ».
+- Tout afficher : toutes les stats secondaires (tacle, fuite, retraits, esquives, initiative,
+  invocations, soins, prospection, pods, dommages mêlée/distance/sorts/armes, résistances
+  mêlée/distance…), même celles que le score n'utilise pas.
+- Test obligatoire : pour chaque objet de la base, l'ajouter à un stuff vide change les totaux
+  exactement de ses valeurs (hors bonus de panoplie et conditions).
+
+### T3. Sorts de chaque classe et estimation des dégâts
+- Importer les sorts de chaque classe et leurs niveaux (dégâts min/max par élément, critique, coût PA,
+  portée, lancers par tour, par cible, relance, poussée), et les **variantes** de sorts.
+- **Estimation des dégâts** par sort, comme en jeu : min/max/moyenne, coup normal et critique, contre
+  une cible réglable (résistances % et fixes), avec puissance, stat, dommages fixes, % dommages
+  sorts/mêlée/distance, do crit, et dégâts de poussée par case.
+- **Score par classe** : dégâts par tour = meilleure suite de sorts pour les PA disponibles
+  (sac à dos avec lancers par tour et par cible), au lieu de « 11 par PA ». La classe change alors
+  le stuff optimal. Garder le modèle générique en option pour comparer.
+- Mettre à jour en même temps core.js et reqsolve.py (même formule), et le test de parité.
+
+### T4. Forgemagie et exos
+- Un exo par objet au maximum : PA, PM, PO ou Invocation (vérifier les règles 3.8 avant de coder :
+  conditions des objets « PA < 12 », etc.). Option dans la demande : nombre d'exos autorisés et types.
+- Jets forgemagés éditables à la main (overmax raisonnable, plafonds par stat à documenter).
+- L'optimiseur (JS et exact) choisit où mettre les exos.
+
+### T5. Partager un stuff par lien
+- Encoder demande + stuff (+ parchemins, exos, jets) dans l'adresse (`#s=` en base64url compact).
+- Ouvrir le lien recharge exactement le stuff. Bouton « Copier le lien ».
+
+### T6. Version téléphone en ligne (GitHub Pages)
+- Workflow `.github/workflows/pages.yml` déjà présent : publie web/ à chaque push sur main.
+  Dans Settings > Pages du dépôt, choisir « GitHub Actions » comme source (à faire une fois).
+- Sur Pages, pas de serveur : le bouton « Calcul exact » est caché, l'optimiseur rapide reste.
+- web/app.js contient encore le code « Demander le calcul exact à Claude » (base de données de
+  l'artefact claude.ai). Il ne s'active que dans claude.ai ; le garder ou le retirer proprement.
+
+### T7. Sauvegarde sur le PC
+- Avec le serveur local : enregistrer les stuffs dans `data/stuffs.json` (GET/POST /api/stuffs),
+  sinon localStorage comme aujourd'hui. Export/import de tous les stuffs en un fichier.
+
+## 6. Règles de travail
+
+- Après chaque changement de formule : le test de parité JS/Python doit passer
+  (`node tests/parity.js` à écrire en T2 : comparer core.js et reqsolve.py sur les 144 presets et sur
+  des stuffs aléatoires).
+- Garder le site utilisable sur un iPhone (largeur 390 px) et sur PC. Tester les deux.
+- Garder les textes du site en français, sans jargon.
+- Ne pas casser `python server.py` ni `lancer.bat`.
+- Fichiers en UTF-8 (Windows : toujours `encoding='utf-8'` en Python).
+- Icônes et données : propriété d'Ankama, projet de fan non commercial ; le dire dans le README.

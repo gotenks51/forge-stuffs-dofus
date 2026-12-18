@@ -1,0 +1,47 @@
+# Forge à stuffs Dofus
+
+Un optimiseur de stuffs pour Dofus 3.8, dans l'esprit de DofusBook. Tu remplis une demande
+(classe, niveau, éléments, dommages de poussée, PvP ou PvM, objectif), et la forge cherche la
+meilleure panoplie parmi les 3 815 équipements du jeu.
+
+- **Sur ton PC** : le site complet et le **calcul exact** (l'optimum garanti selon le modèle).
+- **Sur ton téléphone** : la version en ligne avec l'optimiseur rapide (environ 99 % de l'optimum).
+
+## Lancer sur Windows
+
+1. Installe Python 3.11 ou plus récent : https://www.python.org/downloads/
+   À l'installation, coche bien **« Add python.exe to PATH »**.
+2. Télécharge ce projet : bouton vert **Code** > **Download ZIP**, puis décompresse-le.
+   Ou, avec Claude Code : `git clone https://github.com/gotenks51/forge-stuffs-dofus`
+3. Double-clique sur **`lancer.bat`**. La première fois, il installe OR-Tools (le solveur),
+   puis le site s'ouvre tout seul sur http://localhost:8000
+4. Pour arrêter : ferme la fenêtre noire (ou Ctrl+C).
+
+À la main, la même chose :
+
+```
+pip install -r requirements.txt
+python server.py
+```
+
+## La version téléphone
+
+Le site est publié automatiquement sur GitHub Pages à chaque mise à jour du dépôt :
+https://gotenks51.github.io/forge-stuffs-dofus/
+
+À faire une seule fois : dans le dépôt, **Settings > Pages**, puis « Source » : **GitHub Actions**.
+
+## Continuer avec Claude Code
+
+Ouvre le dossier du projet dans Claude Code. Le fichier `CLAUDE.md` contient tout le contexte :
+ce qui existe, le modèle de calcul, les règles du jeu appliquées et la liste des améliorations à
+faire (mise à jour à chaque patch, tout voir et tout exact, parchemins, sorts de chaque classe et
+estimation des dégâts, forgemagie et exos, partage par lien).
+
+Pour commencer, tu peux simplement écrire : « Lis CLAUDE.md et fais la tâche T1. »
+
+## Sources et droits
+
+- Données des objets : API dofusdude (Dofus 3.8). Classes : DofusDB.
+- Icônes : jeu Dofus. Toutes les données et images de Dofus appartiennent à Ankama.
+  Projet de fan, non commercial et non affilié à Ankama.

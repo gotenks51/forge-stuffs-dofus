@@ -1,0 +1,383 @@
+{
+const C = window.Core;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Math.round(n).toLocaleString('fr-FR');
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const tick = () => new Promise(r => setTimeout(r));
+
+const LABEL = { pa: 'PA', pm: 'PM', po: 'Portée', invo: 'Invocations', vit: 'Vitalité', sag: 'Sagesse', for: 'Force', int: 'Intelligence', cha: 'Chance', agi: 'Agilité', pui: 'Puissance', cri: '% Critique', do: 'Dommages', doT: 'Dom. Terre', doF: 'Dom. Feu', doE: 'Dom. Eau', doA: 'Dom. Air', doN: 'Dom. Neutre', doCri: 'Dom. critiques', doPou: 'Dom. poussée', soin: 'Soins', pp: 'Prospection', ini: 'Initiative', tac: 'Tacle', fui: 'Fuite', retPA: 'Retrait PA', retPM: 'Retrait PM', esqPA: 'Esquive PA', esqPM: 'Esquive PM', rT: '% Rés. Terre', rF: '% Rés. Feu', rE: '% Rés. Eau', rA: '% Rés. Air', rN: '% Rés. Neutre', fT: 'Rés. Terre', fF: 'Rés. Feu', fE: 'Rés. Eau', fA: 'Rés. Air', fN: 'Rés. Neutre', rPou: 'Rés. poussée', rCri: 'Rés. critiques', rDist: '% Rés. distance', rMel: '% Rés. mêlée', dDist: '% Dom. distance', dMel: '% Dom. mêlée', dArm: "% Dom. d'armes", dSort: '% Dom. sorts', puiPi: 'Puissance pièges', doPi: 'Dom. pièges', renv: 'Dom. renvoyés', pod: 'Pods' };
+const SI = { pa: 'pa', pm: 'pm', po: 'po', vit: 'pv', for: 'terre', int: 'feu', cha: 'eau', agi: 'air', pui: 'puissance', cri: 'critique', do: 'dommages', doT: 'terre', doF: 'feu', doE: 'eau', doA: 'air', doN: 'neutre', doCri: 'dommagesCritiques', doPou: 'dmgPoussee', rPou: 'resPoussee', rCri: 'resCrit', rT: 'resTerre', rF: 'resFeu', rE: 'resEau', rA: 'resAir', rN: 'resNeutre', fT: 'resTerre', fF: 'resFeu', fE: 'resEau', fA: 'resAir', fN: 'resNeutre', sag: 'sagesse', pp: 'pp', ini: 'initiative', tac: 'tacle', fui: 'fuite', retPA: 'retraitPA', retPM: 'retraitPM', esqPA: 'esquivePA', esqPM: 'esquivePM', invo: 'invocation', soin: 'soin' };
+const si = k => SI[k] ? `<img class="si" src="img/stats/${SI[k]}.png" alt="">` : '';
+const SLOTS = [['hat', 'hat', 'Coiffe'], ['cape', 'cape', 'Cape'], ['amu', 'amu', 'Amulette'], ['belt', 'belt', 'Ceinture'], ['ring1', 'ring', 'Anneau 1'], ['ring2', 'ring', 'Anneau 2'], ['boots', 'boots', 'Bottes'], ['weapon', 'weapon', 'Arme'], ['shield', 'shield', 'Bouclier'], ['pet', 'pet', 'Familier / monture'], ['d1', 'dofus', 'Dofus 1'], ['d2', 'dofus', 'Dofus 2'], ['d3', 'dofus', 'Dofus 3'], ['d4', 'dofus', 'Dofus 4'], ['d5', 'dofus', 'Dofus 5'], ['d6', 'dofus', 'Dofus 6']];
+const SLOT = Object.fromEntries(SLOTS.map(s => [s[0], s]));
+const ELS = [['Terre', 'terre'], ['Feu', 'feu'], ['Eau', 'eau'], ['Air', 'air']];
+const GOALS = [['bal', 'Équilibré', 'resTous'], ['dmg', 'Dégâts max', 'dommages'], ['ehp', 'Survie max', 'pv'], ['sag', 'Sagesse (XP)', 'sagesse'], ['pp', 'Prospection (drop)', 'pp']];
+const MODES = [['pvp', 'PvP'], ['pvm', 'PvM']];
+const PUSHES = [[0, 'Aucun'], [4, 'Un peu'], [8, 'Beaucoup']];
+const SHOW = ['pa', 'pm', 'po', 'vit', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doT', 'doF', 'doE', 'doA', 'cri', 'doCri', 'doPou', 'sag', 'pp', 'ini', 'tac', 'fui', 'retPA', 'retPM', 'esqPA', 'esqPM', 'rPou', 'rCri', 'invo', 'soin'];
+
+let DB, BY, PRESETS = [], GEL, CLS = {};
+let S = null, picking = 'hat', hist = [], saved = [], busy = false;
+let store = null, shared = null, demandes = [], solutions = {}, local = false;
+const refsBySig = {};
+
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, exo: true, roll: 'max', rare: false, excluded: [] });
+const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
+const sig = R => JSON.stringify([R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.exo, R.roll, R.rare, R.excluded]);
+const refs = () => refsBySig[sig(S.req)];
+
+function icon(it, s = 44) {
+  if (it && it.ic != null) {
+    const col = it.ic % 64, row = Math.floor(it.ic / 64);
+    return `<span class="ico" style="width:${s}px;height:${s}px;background-image:url(img/items.webp);background-size:${64 * s}px auto;background-position:-${col * s}px -${row * s}px"></span>`;
+  }
+  return `<span class="ico ph" style="width:${s}px;height:${s}px;display:grid;place-items:center;color:var(--mute);font-size:${s / 3}px">${it ? esc(it.n.slice(0, 2)) : ''}</span>`;
+}
+const items = (eq = S.eq) => Object.values(eq).filter(Boolean).map(id => BY[id]).filter(Boolean);
+function evaluate(eq, R = S.req) {
+  const its = items(eq);
+  const t = C.totals(DB, its, R, GEL);
+  const sc = C.score(t, R);
+  const errs = C.errors(its, t, R);
+  const rf = refsBySig[sig(R)];
+  const obj = C.objective(sc, t, errs, R, rf || { dmg: 3000, ehp: 7000 });
+  return { its, t, sc, errs, obj, known: !!rf };
+}
+const setStatus = m => { $('status').textContent = m; };
+const setProg = m => { $('prog').textContent = m; };
+function push() { hist.push(JSON.stringify(S.eq)); if (hist.length > 50) hist.shift(); $('undo').disabled = false; }
+function snapState() { window.claude?.hot?.snapshot?.(() => ({ S, picking })); }
+
+// ---------- demande ----------
+function renderReq() {
+  const R = S.req;
+  $('classes').innerHTML = DB.classes.map(c => `<button class="cls" data-cls="${c.id}" aria-pressed="${c.id === R.cls}"><img src="img/classes/${c.id}.png" alt="">${esc(c.n)}</button>`).join('');
+  $('lvl').value = R.level; $('lvlr').value = R.level;
+  $('modes').innerHTML = MODES.map(([k, n]) => `<button class="chip" data-mode="${k}" aria-pressed="${R.mode === k}">${n}</button>`).join('');
+  $('els').innerHTML = ELS.map(([e, ic]) => `<button class="chip" data-el="${e}" aria-pressed="${R.elements.includes(e)}"><img src="img/stats/${ic}.png" alt="">${e}</button>`).join('');
+  $('pushes').innerHTML = PUSHES.map(([v, n]) => `<button class="chip" data-push="${v}" aria-pressed="${+R.cells === v}"><img src="img/stats/dmgPoussee.png" alt="">${n}</button>`).join('');
+  $('goals').innerHTML = GOALS.map(([k, n, ic]) => `<button class="chip" data-goal="${k}" aria-pressed="${R.goal === k}"><img src="img/stats/${ic}.png" alt="">${n}</button>`).join('');
+  for (const k of ['minpa', 'minpm', 'minpo', 'w', 'roll']) $(k).value = R[k];
+  $('exo').checked = R.exo; $('rare').checked = R.rare;
+  $('excl').innerHTML = R.excluded.length ? R.excluded.map(id => `<button data-unex="${id}">${esc(BY[id] ? BY[id].n : id)} ✕</button>`).join('') : '<span style="font-size:13px;color:#cfe0c9">Aucun</span>';
+  $('bname').value = S.name;
+}
+function reqLabel(R) {
+  return `${CLS[R.cls] || 'Classe'} ${R.level} · ${R.elements.join('/') || 'Terre'}${+R.cells ? (+R.cells > 4 ? ' + beaucoup de do pou' : ' + do pou') : ''} · ${R.mode === 'pvp' ? 'PvP' : 'PvM'} · ${(GOALS.find(g => g[0] === R.goal) || [])[1]}`;
+}
+
+// ---------- stuff ----------
+function slotBtn(key, ev) {
+  const [, , label] = SLOT[key];
+  const it = BY[S.eq[key]];
+  const bad = it && ((it.cond && !C.condOk(it.cond, ev.t)) || it.lvl > S.req.level);
+  return `<button class="slot ${bad ? 'bad' : ''}" data-slot="${key}" aria-pressed="${picking === key}" aria-label="${esc(label)}">
+    ${it ? icon(it, 44) : `<span class="ph">${label.slice(0, 2)}</span>`}<span><b>${it ? esc(it.n) : label}</b><small>${it ? `Niv. ${it.lvl}${bad ? ' · non équipable' : ''}` : 'Vide'}</small></span></button>`;
+}
+function render() {
+  const ev = evaluate(S.eq);
+  const { t, sc, errs } = ev;
+  $('doll').innerHTML = SLOTS.filter(s => s[1] !== 'dofus').map(s => slotBtn(s[0], ev)).join('');
+  $('dofus').innerHTML = SLOTS.filter(s => s[1] === 'dofus').map(s => slotBtn(s[0], ev)).join('');
+  const els = S.req.elements.length ? S.req.elements : ['Terre'];
+  const elStat = els.map(e => C.EL[e][0]);
+  const goalLab = (GOALS.find(g => g[0] === S.req.goal) || [])[1];
+  $('big').innerHTML = `
+    ${S.req.goal === 'bal' ? `<div class="hi"><span>Score équilibré</span><strong>${ev.known ? ev.obj.toFixed(3) : '—'}</strong></div>`
+      : S.req.goal === 'sag' ? `<div class="hi"><span>${si('sag')}Sagesse</span><strong>${fmt(t.sag)}</strong></div>`
+      : S.req.goal === 'pp' ? `<div class="hi"><span>${si('pp')}Prospection</span><strong>${fmt(t.pp)}</strong></div>`
+      : `<div class="hi"><span>Objectif</span><strong>${esc(goalLab)}</strong></div>`}
+    <div><span>${si('dommages')}Dégâts / tour</span><strong>${fmt(sc.dmg)}</strong></div>
+    <div><span>${si('vit')}PV effectifs</span><strong>${fmt(sc.ehp)}</strong></div>
+    <div><span>${si('pa')}${si('pm')}${si('po')}PA / PM / PO</span><strong>${t.pa} / ${t.pm} / ${t.po}</strong></div>
+    <div><span>${si(elStat[0])}${esc(elStat.map(k => LABEL[k]).join(' / '))}</span><strong>${elStat.map(k => fmt(t[k])).join(' / ')}</strong></div>
+    <div><span>${si('vit')}Niveau · PV</span><strong>${t._level} · ${fmt(t._hp)}</strong></div>`;
+  const pe = sc.dmg ? sc.elem / sc.dmg * 100 : 0;
+  $('split').innerHTML = `<div style="font-size:13px;color:var(--mute)">Dégâts : élément ${fmt(sc.elem)} · poussée ${fmt(sc.push)}${ev.known ? '' : ' · lance une optimisation pour obtenir le score'}</div>
+    <div class="bar"><i style="width:${pe}%;background:var(--iop)"></i><i style="width:${100 - pe}%;background:var(--gold)"></i></div>`;
+  const R = [['Terre', 'rT', 'fT', 'resTerre'], ['Feu', 'rF', 'fF', 'resFeu'], ['Eau', 'rE', 'fE', 'resEau'], ['Air', 'rA', 'fA', 'resAir'], ['Neutre', 'rN', 'fN', 'resNeutre']];
+  $('res').innerHTML = R.map(([n, p, f, ic]) => `<div><img class="si" src="img/stats/${ic}.png" alt="${n}"><b class="${t[p] < 0 ? 'neg' : ''}">${t[p]} %</b>${t[f]}</div>`).join('');
+  $('stats').innerHTML = SHOW.filter(k => t[k]).map(k => `<div>${si(k)}<span>${LABEL[k]}</span><b class="${t[k] < 0 ? 'neg' : ''}">${fmt(t[k])}</b></div>`).join('');
+  const sets = Object.entries(t._sets).filter(([, c]) => c > 1);
+  $('sets').innerHTML = sets.length ? sets.map(([s, c]) => {
+    const b = DB.sets[s].b[String(c)] || [];
+    return `<li><b>${esc(DB.sets[s].n)}</b> (${c}/${DB.sets[s].items.length}) : ${b.map(([k, v]) => `${v} ${LABEL[k] || k}`).join(', ') || 'aucun bonus'}</li>`;
+  }).join('') : '<li style="color:var(--mute)">Aucune</li>';
+  const extra = [];
+  if (t.pa < S.req.minpa) extra.push(`PA ${t.pa} sous le minimum (${S.req.minpa})`);
+  if (t.pm < S.req.minpm) extra.push(`PM ${t.pm} sous le minimum (${S.req.minpm})`);
+  if (t.po < S.req.minpo) extra.push(`Portée ${t.po} sous le minimum (${S.req.minpo})`);
+  $('errs').innerHTML = [...errs, ...extra].map(e => `<li>${esc(e)}</li>`).join('');
+  renderPicker(ev);
+  renderCompare(ev);
+  snapState();
+}
+
+function fxHtml(it) {
+  return it.fx.filter(e => e[2] || e[1]).map(e => {
+    const v = e[1] === e[2] ? e[2] : `${e[1]} à ${e[2]}`;
+    return `<span class="${e[2] < 0 ? 'neg' : ''}">${si(e[0])}${v} ${LABEL[e[0]] || e[0]}</span>`;
+  }).join('');
+}
+function candidates(key) {
+  const type = SLOT[key][1], R = S.req, ex = new Set(R.excluded);
+  return DB.items.filter(i => i.slot === type && i.lvl <= R.level && !i.bl && !ex.has(i.id) && (R.rare || !i.rare) && C.usable(i));
+}
+function renderPicker(base) {
+  $('pslot').textContent = SLOT[picking][2];
+  const q = norm($('q').value.trim());
+  let list = candidates(picking);
+  if (q) list = list.filter(i => norm(i.n).includes(q) || norm(i.t).includes(q));
+  const cur = S.eq[picking], key = $('sort').value;
+  const rows = list.map(it => {
+    const ev = evaluate({ ...S.eq, [picking]: it.id });
+    return { it, ev, d: { score: ev.obj - base.obj, dmg: ev.sc.dmg - base.sc.dmg, ehp: ev.sc.ehp - base.sc.ehp, lvl: it.lvl }, ok: ev.errs.length <= base.errs.length };
+  });
+  rows.sort((a, b) => key === 'lvl' ? b.d.lvl - a.d.lvl : (b.ok - a.ok) || (b.d[key] - a.d[key]));
+  $('plist').innerHTML = rows.slice(0, q ? 150 : 60).map(({ it, ev, d, ok }) => {
+    const main = key === 'dmg' ? d.dmg : key === 'ehp' ? d.ehp : d.score;
+    const txt = key === 'dmg' || key === 'ehp' ? (main >= 0 ? '+' : '') + fmt(main) : (d.score >= 0 ? '+' : '') + d.score.toFixed(3);
+    const set = it.set != null && DB.sets[it.set] ? ` · ${esc(DB.sets[it.set].n)}` : '';
+    return `<div class="it ${it.id === cur ? 'cur' : ''}">
+      <button class="eqb" data-id="${it.id}" aria-label="Équiper ${esc(it.n)}">${icon(it, 48)}
+        <span><span class="nm">${esc(it.n)}</span><br><span class="meta">${esc(it.t)} · niv. ${it.lvl}${set}</span></span>
+        <span class="dl ${d.score > 0.0005 ? 'up' : d.score < -0.0005 ? 'down' : ''}">${txt}<br><span class="meta">${fmt(ev.sc.dmg)} dmg · ${fmt(ev.sc.ehp)} PV</span></span></button>
+      <div class="fx">${fxHtml(it)}</div>
+      ${!ok ? `<span class="warn">Crée une erreur : ${esc(ev.errs[ev.errs.length - 1] || '')}</span>` : ''}
+      <div class="tools"><button data-ex="${it.id}">Exclure</button></div></div>`;
+  }).join('') || '<p style="color:var(--mute)">Aucun objet ne correspond.</p>';
+}
+
+// ---------- optimisation ----------
+function presetStarts(R) {
+  return PRESETS.filter(p => p.items.every(id => BY[id] && BY[id].lvl <= R.level) && (R.elements.length !== 1 || p.element === R.elements[0]))
+    .sort((a, b) => b.bal - a.bal).slice(0, 3).map(p => toEq(p.items));
+}
+async function runOpt(fromCurrent) {
+  if (busy) return; busy = true;
+  for (const b of ['opt', 'improve', 'ask']) $(b).disabled = true;
+  push();
+  const R = S.req;
+  const t0 = Date.now();
+  try {
+    const res = await C.optimize(DB, R, {
+      BY, tick, refs: refs(), kicks: fromCurrent ? 2 : 4,
+      starts: fromCurrent ? [S.eq] : [S.eq, ...presetStarts(R)],
+      progress: m => { setProg(`Optimisation : ${m}…`); setStatus(`Optimisation : ${m}…`); },
+    });
+    refsBySig[sig(R)] = res.refs;
+    S.eq = res.eq;
+    if (!fromCurrent) S.name = reqLabel(R);
+    const ev = evaluate(S.eq);
+    const msg = `${ev.errs.length ? 'Attention : contraintes non remplies.' : 'Stuff trouvé.'} Score ${ev.obj.toFixed(3)} en ${((Date.now() - t0) / 1000).toFixed(1)} s. Pour l'optimum garanti, demande le calcul exact.`;
+    setProg(msg); setStatus(msg);
+  } catch (e) { setProg("L'optimisation a échoué : " + e.message); }
+  busy = false;
+  for (const b of ['opt', 'improve', 'ask']) $(b).disabled = false;
+  renderReq(); render();
+  $('h-stuff').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ---------- demandes à Claude ----------
+async function initShared() {
+  try {
+    const db = window.claude?.use ? await Promise.race([window.claude.use('db'), new Promise(r => setTimeout(() => r(null), 15000))]) : null;
+    if (!db) throw new Error('pas de base partagée');
+    shared = db;
+    db.collection('demandes').onSnapshot(s => { demandes = s.docs.map(d => ({ key: d.id, ...d.data() })).sort((a, b) => b.at - a.at); renderReqs(); }, () => { });
+    db.collection('solutions').onSnapshot(s => { solutions = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); renderReqs(); }, () => { });
+    const user = await window.claude.use('user');
+    const id = user && await user.id();
+    if (id) store = db.collection('data/users/' + id);
+  } catch (e) { }
+  $('h-asked').closest('section').hidden = !shared;
+  $('savenote').textContent = store ? 'Tes stuffs sont enregistrés sur ton compte et ne sont visibles que par toi.' : 'Enregistrement dans ce navigateur uniquement. Utilise « Copier le code » pour garder un stuff ailleurs.';
+  loadSaved(); renderReqs();
+}
+async function askLocal() {
+  if (busy) return; busy = true;
+  for (const b of ['opt', 'improve', 'ask']) $(b).disabled = true;
+  const R = JSON.parse(JSON.stringify(S.req)), t0 = Date.now();
+  const timer = setInterval(() => setProg(`Calcul exact en cours… ${Math.round((Date.now() - t0) / 1000)} s (souvent 20 à 60 s)`), 1000);
+  try {
+    const res = await (await fetch('api/solve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(R) })).json();
+    if (res.error) throw new Error(res.error);
+    if (!res.items) { setProg(res.message || 'Aucun stuff ne respecte ces contraintes.'); }
+    else {
+      push(); refsBySig[sig(R)] = res.refs; S.eq = toEq(res.items); S.name = reqLabel(R) + ' (exact)';
+      setProg(`Calcul exact terminé en ${res.secs} s : ${res.status === 'optimal' ? 'optimum prouvé' : 'meilleure solution trouvée dans le temps imparti'}, score ${res.obj.toFixed(3)}.`);
+    }
+  } catch (e) { setProg('Le calcul exact a échoué : ' + e.message); }
+  clearInterval(timer); busy = false;
+  for (const b of ['opt', 'improve', 'ask']) $(b).disabled = false;
+  renderReq(); render(); $('h-stuff').scrollIntoView({ behavior: 'smooth' });
+}
+async function ask() {
+  if (local) return askLocal();
+  const R = JSON.parse(JSON.stringify(S.req));
+  const key = 'd' + Date.now();
+  if (!shared) {
+    const code = JSON.stringify({ demande: R });
+    $('code').value = code; $('code').closest('details').open = true;
+    setProg("L'envoi direct n'est pas disponible ici : copie le code de la zone « Importer » et colle-le dans la conversation avec Claude.");
+    return;
+  }
+  try {
+    await shared.collection('demandes').doc(key).set({ req: R, label: reqLabel(R), at: Date.now(), status: 'en attente' });
+    setProg('Demande envoyée. Écris à Claude « optimise mes demandes » dans la conversation.');
+  } catch (e) { setProg("L'envoi a échoué. Réessaie dans un instant."); }
+}
+function renderReqs() {
+  if (!shared) { $('reqs').innerHTML = '<p style="color:var(--mute);margin:0">Envoi direct indisponible pour le moment.</p>'; return; }
+  $('reqs').innerHTML = demandes.length ? demandes.map(d => {
+    const s = solutions[d.key];
+    const ok = s && s.items && s.items.length;
+    return `<div class="rq"><img src="img/classes/${+d.req.cls}.png" alt=""><span class="what"><b>${esc(d.label)}</b><br><span style="font-size:13px;color:var(--mute)">${new Date(d.at).toLocaleString('fr-FR')}</span></span>
+      <span class="st ${ok ? 'ok' : ''}">${ok ? `Calculé · score ${(+s.obj).toFixed(3)}` : s ? esc(s.message || s.status || 'Erreur') : 'En attente'}</span>
+      ${ok ? `<button data-sol="${esc(d.key)}">Charger le résultat</button>` : ''}<button data-delreq="${esc(d.key)}">Supprimer</button></div>`;
+  }).join('') : '<p style="color:var(--mute);margin:0">Aucune demande pour le moment.</p>';
+}
+
+// ---------- sauvegarde, comparaison ----------
+async function loadSaved() {
+  try {
+    if (store) { const snap = await store.get(); saved = snap.docs.map(d => ({ key: d.id, ...d.data() })); }
+    else saved = JSON.parse(localStorage.getItem('forge-stuffs') || '[]');
+  } catch (e) { saved = saved || []; }
+  render();
+}
+async function saveBuild() {
+  const rec = { name: S.name || 'Stuff', req: JSON.parse(JSON.stringify(S.req)), eq: { ...S.eq }, at: Date.now() };
+  const key = 's' + Date.now();
+  try {
+    if (store) await store.doc(key).set(rec);
+    else { const l = JSON.parse(localStorage.getItem('forge-stuffs') || '[]'); l.push({ key, ...rec }); localStorage.setItem('forge-stuffs', JSON.stringify(l)); }
+    setStatus(`« ${S.name} » enregistré.`);
+  } catch (e) { setStatus("L'enregistrement a échoué. Copie le code du stuff pour ne pas le perdre."); }
+  loadSaved();
+}
+async function delBuild(key) {
+  try { if (store) await store.doc(key).delete(); else localStorage.setItem('forge-stuffs', JSON.stringify(saved.filter(s => s.key !== key))); } catch (e) { }
+  loadSaved();
+}
+function renderCompare(cur) {
+  const cols = [{ name: 'Actuel', ev: cur, R: S.req }, ...saved.map(s => ({ name: s.name, ev: evaluate(s.eq, s.req || S.req), R: s.req || S.req, key: s.key }))];
+  const rows = [['Classe', c => CLS[c.R.cls] || '', null], ['Niveau', c => c.ev.t._level, null], ['PA', c => c.ev.t.pa, 1], ['PM', c => c.ev.t.pm, 1], ['PO', c => c.ev.t.po, 1],
+    ['PV', c => c.ev.t._hp, 1], ['Puissance', c => c.ev.t.pui, 1], ['Dommages', c => c.ev.t.do, 1], ['Do pou', c => c.ev.t.doPou, 1], ['% Critique', c => c.ev.t.cri, 1],
+    ['Sagesse', c => c.ev.t.sag, 1], ['Rés. % moy.', c => +c.ev.sc.res.toFixed(1), 1], ['Dégâts / tour', c => Math.round(c.ev.sc.dmg), 1], ['PV effectifs', c => Math.round(c.ev.sc.ehp), 1], ['Erreurs', c => c.ev.errs.length, -1]];
+  const head = `<thead><tr><th>Stat</th>${cols.map(c => `<th>${esc(c.name)}${c.key ? `<br><button data-load="${esc(c.key)}" style="min-height:34px;padding:2px 8px;font-size:13px">Charger</button> <button data-del="${esc(c.key)}" style="min-height:34px;padding:2px 8px;font-size:13px">Suppr.</button>` : ''}</th>`).join('')}</tr></thead>`;
+  const body = rows.map(([n, f, dir]) => {
+    const vals = cols.map(f), nums = vals.filter(v => typeof v === 'number');
+    const best = dir == null || cols.length < 2 ? null : dir > 0 ? Math.max(...nums) : Math.min(...nums);
+    return `<tr><td>${n}</td>${vals.map(v => `<td class="${v === best ? 'best' : ''}">${typeof v === 'number' ? v.toLocaleString('fr-FR') : esc(v)}</td>`).join('')}</tr>`;
+  }).join('');
+  $('cmp').innerHTML = head + '<tbody>' + body + '</tbody>';
+}
+
+// ---------- stuffs précalculés ----------
+function toEq(ids) {
+  const eq = {}, free = { ring: ['ring1', 'ring2'], dofus: ['d1', 'd2', 'd3', 'd4', 'd5', 'd6'] };
+  for (const id of ids) { const it = BY[id]; if (!it) continue; const k = free[it.slot] ? free[it.slot].shift() : it.slot; if (k) eq[k] = id; }
+  return eq;
+}
+function renderPresets() {
+  $('pelems').innerHTML = ELS.map(([e, ic]) => `<button class="chip" data-pel="${e}" aria-pressed="${e === S.pel}"><img src="img/stats/${ic}.png" alt="">${e}</button>`).join('');
+  $('pprof').value = S.pprof; $('pmode').value = S.pmode;
+  const L = PRESETS.filter(p => p.element === S.pel && p.profile === S.pprof && p.mode === S.pmode).sort((a, b) => b.bal - a.bal);
+  $('presets').innerHTML = L.map(p => `<button class="pre" data-pre="${PRESETS.indexOf(p)}">
+      <span class="tag ${p.recommended ? 'rec' : ''}">${p.recommended ? 'Recommandé' : `${p.a} PA / ${p.b} PM minimum`}</span>
+      <h3>${esc(p.element)} ${p.profile === 'dopou' ? '· do pou' : '· hybride'} — ${p.pa}/${p.pm}/${p.po}</h3>
+      <div class="icons">${p.items.map(id => icon(BY[id], 30)).join('')}</div>
+      <div class="nums"><span>Score <b>${p.bal.toFixed(3)}</b></span><span>${fmt(p.dmg)} dmg</span><span>${fmt(p.ehp)} PV eff.</span><span>do pou ${p.doPou}</span></div></button>`).join('') || '<p style="color:var(--mute)">Pas de résultat pour ce filtre.</p>';
+}
+
+// ---------- événements ----------
+function bind() {
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || busy && !b.dataset.slot) return;
+    const R = S.req, d = b.dataset;
+    if (d.cls) { R.cls = +d.cls; renderReq(); render(); }
+    else if (d.mode) { R.mode = d.mode; renderReq(); render(); }
+    else if (d.el) { const i = R.elements.indexOf(d.el); if (i >= 0 && R.elements.length > 1) R.elements.splice(i, 1); else if (i < 0) R.elements.push(d.el); renderReq(); render(); }
+    else if (d.push != null) { R.cells = +d.push; renderReq(); render(); }
+    else if (d.goal) { R.goal = d.goal; renderReq(); render(); }
+    else if (d.unex) { R.excluded = R.excluded.filter(x => x !== +d.unex); renderReq(); render(); }
+    else if (d.slot) { picking = d.slot; $('q').value = ''; render(); if (matchMedia('(max-width:999px)').matches) $('picker').scrollIntoView({ behavior: 'smooth' }); }
+    else if (d.id) { push(); S.eq[picking] = +d.id; render(); setStatus(`${BY[+d.id].n} équipé.`); }
+    else if (d.ex) { const id = +d.ex; if (!R.excluded.includes(id)) R.excluded.push(id); for (const k in S.eq) if (S.eq[k] === id) delete S.eq[k]; renderReq(); render(); setStatus(`${BY[id].n} exclu de la demande.`); }
+    else if (d.pel) { S.pel = d.pel; renderPresets(); snapState(); }
+    else if (d.pre) {
+      const p = PRESETS[+d.pre]; push();
+      S.req = Object.assign(defReq(), { cls: 8, level: p.level, elements: [p.element], cells: p.profile === 'dopou' ? 8 : 4, minpa: p.a, minpm: p.b, excluded: S.req.excluded });
+      S.eq = toEq(p.items); S.name = `Iop ${p.element} ${p.profile} ${p.pa}/${p.pm}`;
+      renderReq(); render(); setStatus('Stuff précalculé chargé.'); $('doll').scrollIntoView({ behavior: 'smooth' });
+    }
+    else if (d.sol) {
+      const s = solutions[d.sol], q = demandes.find(x => x.key === d.sol); if (!s || !q) return;
+      push(); S.req = Object.assign(defReq(), q.req); S.eq = toEq(s.items); S.name = q.label + ' (exact)';
+      if (s.refs) refsBySig[sig(S.req)] = s.refs;
+      renderReq(); render(); setStatus('Résultat exact chargé.'); $('doll').scrollIntoView({ behavior: 'smooth' });
+    }
+    else if (d.delreq) { shared?.collection('demandes').doc(d.delreq).delete().catch(() => { }); }
+    else if (d.load) { const s = saved.find(x => x.key === d.load); if (s) { push(); S.eq = { ...s.eq }; if (s.req) S.req = Object.assign(defReq(), s.req); S.name = s.name; renderReq(); render(); } }
+    else if (d.del) delBuild(d.del);
+  });
+  $('lvl').onchange = () => { S.req.level = Math.max(1, Math.min(200, +$('lvl').value || 150)); renderReq(); render(); };
+  $('lvlr').oninput = () => { $('lvl').value = $('lvlr').value; };
+  $('lvlr').onchange = () => { S.req.level = +$('lvlr').value; renderReq(); render(); };
+  for (const k of ['minpa', 'minpm', 'minpo']) $(k).onchange = () => { S.req[k] = +$(k).value; render(); };
+  $('w').onchange = () => { S.req.w = +$('w').value; render(); };
+  $('roll').onchange = () => { S.req.roll = $('roll').value; render(); };
+  $('exo').onchange = () => { S.req.exo = $('exo').checked; render(); };
+  $('rare').onchange = () => { S.req.rare = $('rare').checked; render(); };
+  $('opt').onclick = () => runOpt(false);
+  $('improve').onclick = () => runOpt(true);
+  $('ask').onclick = ask;
+  $('unequip').onclick = () => { push(); delete S.eq[picking]; render(); };
+  $('clear').onclick = () => { push(); S.eq = {}; render(); };
+  $('undo').onclick = () => { if (!hist.length) return; S.eq = JSON.parse(hist.pop()); $('undo').disabled = !hist.length; render(); };
+  $('save').onclick = saveBuild;
+  $('copy').onclick = async () => { const c = JSON.stringify({ v: 2, n: S.name, req: S.req, eq: S.eq }); $('code').value = c; try { await navigator.clipboard.writeText(c); setStatus('Code copié.'); } catch (e) { setStatus('Copie refusée : le code est dans la zone « Importer ».'); $('code').closest('details').open = true; } };
+  $('import').onclick = () => { try { const o = JSON.parse($('code').value); push(); if (o.req) S.req = Object.assign(defReq(), o.req); if (o.eq) S.eq = o.eq; if (o.n) S.name = o.n; renderReq(); render(); setStatus('Stuff importé.'); } catch (e) { setStatus("Ce code n'est pas valide."); } };
+  $('q').oninput = () => render();
+  $('sort').onchange = () => render();
+  $('bname').oninput = () => { S.name = $('bname').value; snapState(); };
+  $('pprof').onchange = () => { S.pprof = $('pprof').value; renderPresets(); snapState(); };
+  $('pmode').onchange = () => { S.pmode = $('pmode').value; renderPresets(); snapState(); };
+}
+
+async function fetchJSON(url, label) {
+  const res = await fetch(url);
+  const reader = res.body.getReader(); let got = 0; const parts = [];
+  for (; ;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; setProg(`Chargement ${label}… ${(got / 1e6).toFixed(1)} Mo`); }
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+
+async function start(data) {
+  S = Object.assign(defaults(), data && data.S ? data.S : {});
+  S.req = Object.assign(defReq(), S.req || {});
+  picking = (data && data.picking) || 'hat';
+  try {
+    DB = await fetchJSON('db.json', 'des objets');
+    const P = await fetchJSON('presets.json', 'des stuffs calculés');
+    PRESETS = P.presets;
+  } catch (e) { setProg("La base n'a pas pu être chargée. Recharge la page."); return; }
+  BY = Object.fromEntries(DB.items.map(i => [i.id, i]));
+  GEL = DB.items.find(i => i.n === 'Gelano').id;
+  CLS = Object.fromEntries(DB.classes.map(c => [c.id, c.n]));
+  if (!(data && data.S)) {
+    const rec = PRESETS.find(p => p.recommended && p.element === 'Terre' && p.profile === 'hybride' && p.mode === 'bal');
+    if (rec) { S.eq = toEq(rec.items); S.name = 'Iop Terre 155 (précalculé)'; S.req.level = rec.level; S.req.minpa = rec.a; S.req.minpm = rec.b; }
+  }
+  renderReq(); bind(); renderPresets(); render();
+  setProg('Prêt. Remplis ta demande puis lance « Optimiser maintenant ».');
+  setStatus('Touche un emplacement pour voir les objets classés pour ta demande.');
+  try { local = !!(await Promise.race([fetch('api/health').then(r => r.ok && r.json()), new Promise(r => setTimeout(() => r(null), 3000))]))?.exact; } catch (e) { local = false; }
+  $('ask').textContent = local ? 'Calcul exact (sur ton PC)' : 'Demander le calcul exact à Claude';
+  if (!local && !window.claude?.use) $('ask').hidden = true;
+  initShared();
+}
+const hot = window.claude?.hot;
+if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
+}
