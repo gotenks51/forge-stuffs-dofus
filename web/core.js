@@ -112,16 +112,191 @@
     return errs;
   }
 
+  // ---------- sorts de la classe (même code dans solver/reqsolve.py) ----------
+  // Dégâts d'une ligne : jet × (100 + stat + puissance)/100 + dommages + dommages de l'élément (+ do crit),
+  // × (100 + % dommages aux sorts)/100 × (100 + % mêlée ou distance)/100, puis contre la cible :
+  // (dégâts − rés. fixe) × (100 − rés. %)/100. Dégâts par tour : meilleure suite de sorts sur H tours.
+  const H = 4;
+  const ELSTAT = { N: 'for', T: 'for', F: 'int', E: 'cha', A: 'agi' };
+  const ELDOM = { N: 'doN', T: 'doT', F: 'doF', E: 'doE', A: 'doA' };
+  const EL_CODE = { Terre: 'T', Feu: 'F', Eau: 'E', Air: 'A' };
+  let SPELLS = null, spellCache = {};
+  function setSpells(sp) { SPELLS = sp; spellCache = {}; }
+  const gradeAt = (s, level) => { let g = null; for (const x of s.g) if (x.l <= level) g = x; return g; };
+  // tous les sorts débloqués de la classe au niveau demandé
+  function levelSpells(R) {
+    const list = SPELLS && SPELLS.classes[String(R.cls)];
+    if (!list) return [];
+    const out = [];
+    for (const s of list) { const g = gradeAt(s, R.level); if (g) out.push({ id: s.id, n: s.n, ic: s.ic, var: s.var, grp: s.var ? Math.min(s.id, s.var) : s.id, g, melee: g.po[1] <= 1 }); }
+    return out;
+  }
+  // sorts utilisés par le score : font des dégâts, dans les éléments choisis (+ meilleur élément, + neutre avec Terre)
+  function classSpells(R) {
+    if (!SPELLS || R.model === 'generique') return null;
+    const els = (R.elements.length ? R.elements : ['Terre']).map(e => EL_CODE[e]);
+    const key = R.cls + '|' + R.level + '|' + els.join('');
+    if (key in spellCache) return spellCache[key];
+    const ok = new Set([...els, 'B']);
+    if (els.includes('T')) ok.add('N');
+    const out = levelSpells(R).filter(sp => sp.g.d.length && sp.g.pa >= 1 && sp.g.d.every(l => ok.has(l[0])));
+    return (spellCache[key] = out.length ? out : null);
+  }
+  function bestEl(t) {
+    let b = 'T', v = t.for;
+    for (const [e, k] of [['F', 'int'], ['E', 'cha'], ['A', 'agi']]) if (t[k] > v) { v = t[k]; b = e; }
+    return b;
+  }
+  // valeur continue d'une ligne (score) ; tg = {res, fix} ou null
+  function lineVal(t, el, jet, crit, melee, tg) {
+    if (el === 'B') el = bestEl(t);
+    let x = jet * Math.max(0, 100 + t[ELSTAT[el]] + t.pui) / 100 + t.do + t[ELDOM[el]] + (crit ? t.doCri : 0);
+    x = x * Math.max(0, 100 + t.dSort) / 100 * Math.max(0, 100 + (melee ? t.dMel : t.dDist)) / 100;
+    if (tg) x = (x - tg.fix) * (100 - tg.res) / 100;
+    return Math.max(0, x);
+  }
+  const critChance = (t, g) => g.cc ? Math.min(1, Math.max(0, (g.cc + t.cri) / 100)) : 0;
+  function castValue(t, sp, tg) {
+    const g = sp.g, c = critChance(t, g);
+    let n = 0, k = 0;
+    for (const l of g.d) n += l[3] * lineVal(t, l[0], (l[1] + l[2]) / 2, false, sp.melee, tg);
+    for (const l of g.c) k += l[3] * lineVal(t, l[0], (l[1] + l[2]) / 2, true, sp.melee, tg);
+    return (1 - c) * n + c * k;
+  }
+  function maxCasts(g, pa) {
+    const per = Math.min(g.lt || 1e9, g.lc || 1e9), byPa = Math.floor(H * pa / g.pa);
+    let n;
+    if (g.cd > 0) n = Math.ceil(Math.max(0, H - g.ic0) / g.cd) * (per >= 1e9 ? 1 : per);
+    else n = per >= 1e9 ? byPa : Math.max(0, H - g.ic0) * per;
+    return Math.min(n, byPa);
+  }
+  // meilleure suite de sorts : sac à dos à choix multiples (une variante par paire), PA de H tours
+  function rotation(t, R, tg) {
+    const L = classSpells(R);
+    if (!L) return null;
+    const pa = Math.max(1, Math.min(30, t.pa)), C = H * pa;
+    const groups = [], gi = {};
+    for (const sp of L) { if (!(sp.grp in gi)) { gi[sp.grp] = groups.length; groups.push([]); } groups[gi[sp.grp]].push(sp); }
+    let dp = new Array(C + 1).fill(0);
+    const picks = [];
+    for (const grp of groups) {
+      const best = new Array(C + 1).fill(-1), who = new Array(C + 1).fill(null);
+      for (const sp of grp) {
+        const v = castValue(t, sp, tg), m = maxCasts(sp.g, pa);
+        for (let k = 1; k <= m; k++) {
+          const w = k * sp.g.pa;
+          if (w > C) break;
+          if (k * v > best[w]) { best[w] = k * v; who[w] = [sp.id, k]; }
+        }
+      }
+      const ws = [];
+      for (let w = 1; w <= C; w++) if (best[w] >= 0) ws.push(w);
+      const nd = dp.slice(), pk = new Array(C + 1).fill(null);
+      for (let c = 1; c <= C; c++) for (const w of ws) {
+        if (w > c) break;
+        const v = dp[c - w] + best[w];
+        if (v > nd[c]) { nd[c] = v; pk[c] = w; }
+      }
+      dp = nd; picks.push([pk, who]);
+    }
+    const casts = {};
+    let c = C;
+    for (let i = picks.length - 1; i >= 0; i--) { const w = picks[i][0][c]; if (w) { const [id, k] = picks[i][1][w]; casts[id] = k; c -= w; } }
+    return { dpt: dp[C] / H, casts, H, spells: L };
+  }
+  // dégâts affichés, comme en jeu (arrondis à chaque étape) ; mult = % dommages aux sorts ou d'armes
+  function hit(t, el, jet, crit, melee, tg, weapon) {
+    if (el === 'B') el = bestEl(t);
+    let x = Math.floor(jet * Math.max(0, 100 + t[ELSTAT[el]] + t.pui) / 100) + t.do + t[ELDOM[el]] + (crit ? t.doCri : 0);
+    x = Math.floor(x * Math.max(0, 100 + (weapon ? t.dArm : t.dSort)) / 100);
+    x = Math.floor(x * Math.max(0, 100 + (melee ? t.dMel : t.dDist)) / 100);
+    if (tg) x = Math.floor((x - tg.fix) * (100 - tg.res) / 100);
+    return Math.max(0, x);
+  }
+  // min, max et moyenne exacte (tous les jets) d'un ensemble de lignes [el, min, max, poids, vol]
+  function hitRange(t, lines, crit, melee, tg, weapon, bonus = 0) {
+    let lo = 0, hi = 0, avg = 0;
+    for (const l of lines) {
+      const a = l[1] + bonus, b = l[2] + bonus;
+      let s = 0;
+      for (let j = a; j <= b; j++) s += hit(t, l[0], j, crit, melee, tg, weapon);
+      const m = s / (b - a + 1);
+      avg += l[3] * m;
+      if (l[3] === 1) { lo += hit(t, l[0], a, crit, melee, tg, weapon); hi += hit(t, l[0], b, crit, melee, tg, weapon); }
+    }
+    return { min: lo, max: hi, avg };
+  }
+
+  // même calcul que rotation(), sans reconstruire la suite (utilisé des milliers de fois par l'optimiseur)
+  let BUF = null;
+  function rotationValue(t, R) {
+    const L = classSpells(R);
+    const pa = Math.max(1, Math.min(30, t.pa)), C = H * pa;
+    if (!BUF || BUF.n < C + 1) BUF = { n: C + 1, dp: new Float64Array(C + 1), nd: new Float64Array(C + 1), best: new Float64Array(C + 1), ws: new Int32Array(C + 1) };
+    const { best, ws } = BUF;
+    let dp = BUF.dp, nd = BUF.nd;
+    dp.fill(0, 0, C + 1);
+    if (!L.groups) {
+      const gi = {}, groups = [];
+      for (const sp of L) { if (!(sp.grp in gi)) { gi[sp.grp] = groups.length; groups.push([]); } groups[gi[sp.grp]].push(sp); }
+      L.groups = groups;
+    }
+    for (const grp of L.groups) {
+      best.fill(-1, 0, C + 1);
+      for (const sp of grp) {
+        const v = castValue(t, sp, null), m = maxCasts(sp.g, pa);
+        for (let k = 1; k <= m; k++) {
+          const w = k * sp.g.pa;
+          if (w > C) break;
+          if (k * v > best[w]) best[w] = k * v;
+        }
+      }
+      let nw = 0;
+      for (let w = 1; w <= C; w++) if (best[w] >= 0) ws[nw++] = w;
+      nd[0] = dp[0];
+      for (let c = 1; c <= C; c++) {
+        let m = dp[c];
+        for (let i = 0; i < nw; i++) {
+          const w = ws[i];
+          if (w > c) break;
+          const v = dp[c - w] + best[w];
+          if (v > m) m = v;
+        }
+        nd[c] = m;
+      }
+      const x = dp; dp = nd; nd = x;
+    }
+    BUF.dp = dp; BUF.nd = nd;
+    return dp[C] / H;
+  }
+  // mémoire des dégâts par tour : seules ces stats comptent (le reste du stuff ne change rien)
+  const DMG_KEYS = ['pa', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doN', 'doT', 'doF', 'doE', 'doA', 'doCri', 'cri', 'dSort', 'dMel', 'dDist'];
+  let dptMemo = new Map();
+  function spellDpt(t, R) {
+    if (!classSpells(R)) return null;
+    let key = R.cls + '|' + R.level + '|' + R.elements.join('');
+    for (const k of DMG_KEYS) key += '|' + t[k];
+    let v = dptMemo.get(key);
+    if (v === undefined) {
+      if (dptMemo.size > 20000) dptMemo = new Map();
+      v = rotationValue(t, R);
+      dptMemo.set(key, v);
+    }
+    return v;
+  }
+
   function score(t, R) {
     const els = R.elements.length ? R.elements : ['Terre'];
     const c = Math.min(1, (M.SPELL_CRIT + t.cri) / 100);
+    const rot = spellDpt(t, R);
     let elem = 0;
-    for (const e of els) {
+    if (rot !== null) elem = rot;
+    else for (const e of els) {
       const [ch, dom] = EL[e];
       elem += t.pa * M.BASE_PER_PA * (100 + t[ch] + t.pui) / 100 * (1 + M.CRIT_BASE_BONUS * c)
         + t.pa / M.PA_PER_CAST * (t.do + t[dom] + c * t.doCri);
     }
-    elem /= els.length;
+    if (rot === null) elem /= els.length;
     const push = (R.level / 2 + 32 + t.doPou) * (+R.cells) / 4;
     const pmf = 1 + M.PM_BONUS * (Math.min(t.pm, M.PM_CAP) - 5);
     const hp = 50 + 5 * R.level + t.vit;
@@ -295,6 +470,6 @@
     return { eq: res.eq, refs, ev: fin };
   }
 
-  root.Core = { M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
+  root.Core = { H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

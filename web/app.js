@@ -22,9 +22,9 @@ let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, exo: true, roll: 'max', rare: false, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm' });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, exo: true, roll: 'max', rare: false, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 } });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
-const sig = R => JSON.stringify([R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.exo, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0]);
+const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.exo, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0]);
 const refs = () => refsBySig[sig(S.req)];
 
 let ROWS = 46;
@@ -186,10 +186,11 @@ function render() {
     <div><span>${si('do')}Dégâts / tour</span><strong>${fmt(sc.dmg)}</strong></div>
     <div><span>${si('vit')}PV effectifs</span><strong>${fmt(sc.ehp)}</strong></div>`;
   const pe = sc.dmg ? sc.elem / sc.dmg * 100 : 0;
-  $('split').innerHTML = `<div style="font-size:13px;color:var(--mute)">Dégâts estimés : élément ${fmt(sc.elem)} · poussée ${fmt(sc.push)}${ev.known ? '' : ' · lance une optimisation pour obtenir le score'}</div>
+  $('split').innerHTML = `<div style="font-size:13px;color:var(--mute)">Dégâts estimés : ${C.classSpells(R) ? 'sorts' : 'élément (modèle générique)'} ${fmt(sc.elem)} · poussée ${fmt(sc.push)}${ev.known ? '' : ' · lance une optimisation pour obtenir le score'}</div>
     <div class="bar"><i style="width:${pe}%;background:var(--acc)"></i><i style="width:${100 - pe}%;background:var(--gold)"></i></div>`;
   for (const [id, pairs] of Object.entries(BOXES)) $(id).innerHTML = statList(pairs, ev);
   renderCar(ev);
+  renderSpells(ev);
   const sets = Object.entries(t._sets).filter(([, c]) => c > 1);
   $('sets').innerHTML = sets.length ? sets.map(([s, c]) => {
     const b = DB.sets[s].b[String(c)] || [];
@@ -213,6 +214,64 @@ function heroImg(R) {
   if (!c || !c.art || !c.art.length) return `<img src="${emb}" alt="">`;
   const s = c.art.includes(sex) ? sex : c.art[0];
   return `<img class="art" src="img/classes/${+R.cls}-${s}.png" alt="${esc(c.n)} ${s === 'f' ? 'femelle' : 'mâle'}" onerror="this.onerror=null;this.className='';this.src='${emb}'"><img class="emb" src="${emb}" alt="">`;
+}
+// ---------- sorts : estimation des dégâts ----------
+let SPROWS = 1;
+function spIcon(sp, sz = 36) {
+  if (sp.ic == null) return `<span class="ico" style="width:${sz}px;height:${sz}px;background:var(--slot)"></span>`;
+  const col = sp.ic % 64, row = Math.floor(sp.ic / 64);
+  return `<span class="ico" style="width:${sz}px;height:${sz}px;background-image:url(img/spells.webp);background-size:6400% ${SPROWS * 100}%;background-position:${col / 63 * 100}% ${SPROWS > 1 ? row / (SPROWS - 1) * 100 : 0}%"></span>`;
+}
+const ELIC = { N: 'neutre', T: 'terre', F: 'feu', E: 'eau', A: 'air' };
+const rng = r => r.min === r.max ? fmt(r.min) : `${fmt(r.min)} à ${fmt(r.max)}`;
+function spellRow(sp, t, tg, used, H, R) {
+  const g = sp.g, c = C.critChance(t, g);
+  const els = [...new Set(g.d.map(l => l[0] === 'B' ? C.bestEl(t) : l[0]))];
+  const n = C.hitRange(t, g.d, false, sp.melee, tg), k = g.c.length ? C.hitRange(t, g.c, true, sp.melee, tg) : null;
+  const avg = k ? (1 - c) * n.avg + c * k.avg : n.avg;
+  const lim = [g.lt ? `${g.lt}/tour` : '', g.lc ? `${g.lc}/cible` : '', g.cd ? `relance ${g.cd}` : ''].filter(Boolean).join(' · ');
+  const steal = g.d.some(l => l[4]) ? ' (vol de vie)' : '', rand = g.d.some(l => l[3] < 1) ? ' (effets aléatoires : moyenne pondérée)' : '';
+  return `<div class="sp ${used ? 'use' : ''}">${spIcon(sp)}
+    <div class="spn"><b>${esc(sp.n)}</b> ${els.map(e => `<img class="si" src="img/stats/${ELIC[e]}.png" alt="${e}">`).join('')}
+      <span class="meta">${g.pa} PA · PO ${g.po[0]}–${g.po[1]}${sp.melee ? ' (mêlée)' : ''}${lim ? ' · ' + lim : ''}${g.pou ? ` · pousse ${g.pou}` : ''}</span></div>
+    ${used ? `<span class="spu" title="Lancers dans la meilleure suite, par tour en moyenne">×${(used / H).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}/tour</span>` : '<span></span>'}
+    <div class="spd"><span>Normal <b>${rng(n)}</b></span>${k ? `<span>Critique <b>${rng(k)}</b> (${Math.round(c * 100)} %)</span>` : '<span class="meta">Pas de critique</span>'}<span>Moyenne <b>${fmt(avg)}</b>${steal}${rand}</span></div></div>`;
+}
+function renderSpells(ev) {
+  const R = S.req, t = ev.t, box = $('spells');
+  const all = C.levelSpells(R).filter(sp => sp.g.d.length);
+  const tg = { res: +(R.tgt?.res || 0), fix: +(R.tgt?.fix || 0) };
+  const rot = C.rotation(t, R, (tg.res || tg.fix) ? tg : null);
+  const usedIds = rot ? rot.casts : {};
+  const inSc = new Set((C.classSpells(R) || []).map(sp => sp.id));
+  const main = all.filter(sp => inSc.has(sp.id)).sort((a, b) => (usedIds[b.id] || 0) - (usedIds[a.id] || 0));
+  const other = all.filter(sp => !inSc.has(sp.id));
+  const wp = Object.values(S.eq).map(id => BY[id]).find(it => it && it.slot === 'weapon' && it.w && it.w.dmg);
+  let weapon = '';
+  if (wp) {
+    const L = wp.w.dmg.filter(l => l[3] !== 's').map(l => [l[0], l[1], l[2], 1, l[3] === 'v' ? 1 : 0]);
+    const melee = (wp.w.po?.[1] ?? 1) <= 1, cc = Math.min(1, Math.max(0, ((wp.w.cc || 0) + t.cri) / 100));
+    const n = C.hitRange(t, L, false, melee, tg, true), k = C.hitRange(t, L, true, melee, tg, true, wp.w.cb || 0);
+    weapon = `<div class="sp">${icon(wp, 36)}<div class="spn"><b>${esc(wp.n)}</b> <span class="meta">${wp.w.pa} PA · PO ${wp.w.po?.[0] ?? 1}–${wp.w.po?.[1] ?? 1} · ${wp.w.nb || 1}/tour · arme</span></div><span></span>
+      <div class="spd"><span>Normal <b>${rng(n)}</b></span><span>Critique <b>${rng(k)}</b> (${Math.round(cc * 100)} %)</span><span>Moyenne <b>${fmt((1 - cc) * n.avg + cc * k.avg)}</b></span></div></div>`;
+  }
+  const push = (R.level / 2 + 32 + t.doPou) / 4;
+  const model = `<div class="chips" role="group" aria-label="Calcul des dégâts">
+      <button class="chip" data-model="sorts" aria-pressed="${R.model !== 'generique'}">Sorts de la classe</button>
+      <button class="chip" data-model="generique" aria-pressed="${R.model === 'generique'}">Modèle générique</button></div>`;
+  const tgt = `<div class="tgt"><span>Cible :</span><label>% rés.<input type="number" inputmode="numeric" min="-100" max="100" data-tgt="res" value="${tg.res}"></label>
+      <label>rés. fixe<input type="number" inputmode="numeric" min="-500" max="500" data-tgt="fix" value="${tg.fix}"></label></div>`;
+  let head;
+  if (R.model === 'generique') head = `<p class="hint">Modèle générique : 11 dégâts de base par PA, sans tenir compte des sorts. Il sert à comparer ; l'optimiseur l'utilise tant qu'il est choisi.</p>`;
+  else if (!rot) head = `<p class="hint">Aucun sort de dégâts de cette classe dans ${esc(R.elements.join('/') || 'Terre')} au niveau ${R.level} : le score utilise le modèle générique.</p>`;
+  else {
+    const seq = main.filter(sp => usedIds[sp.id]).map(sp => `${esc(sp.n)} ×${(usedIds[sp.id] / rot.H).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}`).join(', ');
+    head = `<p class="rot">Meilleure suite pour ${t.pa} PA : <b>${fmt(rot.dpt)}</b> dégâts par tour${(tg.res || tg.fix) ? ' contre cette cible' : ''}<br><span class="meta">${seq} (moyenne sur ${rot.H} tours, relances comprises, une variante par paire)<br>Dans le score, avec le bonus de PM et la poussée : ${fmt(ev.sc.dmg)} par tour.</span></p>`;
+  }
+  box.innerHTML = `<h3>Sorts et dégâts</h3>${model}${tgt}${head}
+    <p class="meta" style="margin:0 0 8px">Poussée : ${fmt(push)} par case bloquée (avant résistance à la poussée).</p>
+    <div class="spl">${weapon}${main.map(sp => spellRow(sp, t, tg, usedIds[sp.id], rot ? rot.H : C.H, R)).join('') || ''}</div>
+    ${other.length ? `<details><summary>Autres éléments (${other.length} sorts, hors score)</summary><div class="spl">${other.map(sp => spellRow(sp, t, tg, 0, C.H, R)).join('')}</div></details>` : ''}`;
 }
 const sheetOpen = () => $('sheet').classList.contains('open');
 function openSheet(key) {
@@ -424,6 +483,7 @@ function bind() {
     else if (d.pall != null) { R.parcho = Object.fromEntries(C.CARACS.map(k => [k, +d.pall])); render(); setStatus(`Parchemins à ${d.pall}.`); }
     else if (d.pmode) { R.base = d.pmode === 'man' ? C.autoBase(R) : null; render(); }
     else if (d.cls) { R.cls = +d.cls; renderReq(); render(); }
+    else if (d.model) { R.model = d.model; render(); }
     else if (d.sex) { R.sex = d.sex; renderReq(); render(); }
     else if (d.mode) { R.mode = d.mode; renderReq(); render(); }
     else if (d.el) { const i = R.elements.indexOf(d.el); if (i >= 0 && R.elements.length > 1) R.elements.splice(i, 1); else if (i < 0) R.elements.push(d.el); renderReq(); render(); }
@@ -473,6 +533,7 @@ function bind() {
   document.addEventListener('change', e => { // colonnes Base et Parcho
     const el = e.target, R = S.req;
     if (el.dataset.parcho) { R.parcho = R.parcho || Object.fromEntries(C.CARACS.map(k => [k, C.parchoOf(R, k)])); R.parcho[el.dataset.parcho] = Math.max(0, Math.min(100, Math.floor(+el.value || 0))); render(); }
+    else if (el.dataset.tgt) { R.tgt = { ...(R.tgt || { res: 0, fix: 0 }), [el.dataset.tgt]: Math.max(-500, Math.min(500, Math.round(+el.value || 0))) }; render(); }
     else if (el.dataset.base) { R.base = R.base || C.autoBase(R); R.base[el.dataset.base] = Math.max(0, Math.floor(+el.value || 0)); render(); }
   });
   $('q').oninput = () => render();
@@ -497,6 +558,11 @@ async function start(data) {
     DB = await fetchJSON('db.json', 'des objets');
     const P = await fetchJSON('presets.json', 'des stuffs calculés');
     PRESETS = P.presets;
+    try {
+      const sp = await fetchJSON('spells.json', 'des sorts');
+      C.setSpells(sp);
+      SPROWS = Math.floor(Math.max(0, ...Object.values(sp.classes).flat().map(x => x.ic ?? 0)) / 64) + 1;
+    } catch (e) { C.setSpells(null); }
   } catch (e) { setProg("La base n'a pas pu être chargée. Recharge la page."); return; }
   BY = Object.fromEntries(DB.items.map(i => [i.id, i]));
   ROWS = Math.floor(Math.max(...DB.items.map(i => i.ic ?? 0)) / 64) + 1;

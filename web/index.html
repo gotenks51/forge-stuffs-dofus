@@ -150,6 +150,25 @@ summary{cursor:pointer;font-weight:900;min-height:44px;display:flex;align-items:
 .mode{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--mute)}
 .mode .chip{padding:4px 12px;min-height:38px;font-size:14px}
 .sets{font-size:14px;margin:0;padding-left:18px}
+/* sorts */
+.tgt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;font-size:13px;color:var(--mute);font-weight:800}
+.tgt label{display:flex;align-items:center;gap:6px}
+.tgt input{width:76px;text-align:center;font-weight:900}
+.rot{margin:0 0 6px;font-size:15px}
+.rot b{color:var(--acc);font-size:18px}
+.meta{font-size:12.5px;color:var(--mute)}
+.spl{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.sp{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;background:var(--well);border:2px solid transparent;border-radius:12px;padding:8px}
+.sp.use{border-color:var(--acc)}
+.sp .ico{border-radius:8px}
+.spn{line-height:1.25}
+.spn b{font-size:15px}
+.spn .si{width:16px;height:16px;vertical-align:-3px}
+.spn .meta{display:block}
+.spu{font-weight:900;color:var(--acc-ink);background:var(--acc);border-radius:999px;padding:2px 9px;font-size:13px;white-space:nowrap}
+.spd{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13.5px}
+.spd b{font-variant-numeric:tabular-nums}
+#spells details summary{font-size:14px;color:var(--mute)}
 
 /* volet de choix */
 #sheet{position:fixed;inset:0;z-index:50;display:none}
@@ -265,6 +284,7 @@ details p,details li{color:var(--mute)}
     <div id="split"></div>
     <ul class="errs" id="errs"></ul>
   </div>
+  <div class="box" id="spells"></div>
   <div class="box"><p class="hint">Touche une stat pour voir d'où elle vient.</p><div class="sl" id="sMain"></div></div>
   <div class="box"><div class="car" id="car"></div><div class="mode" id="cmode"></div></div>
   <div class="box"><h3>Combat</h3><div class="sl" id="sCombat"></div></div>
@@ -290,6 +310,7 @@ details p,details li{color:var(--mute)}
 </section>
 <section class="box" aria-labelledby="h-pre">
   <h2 id="h-pre">Stuffs Iop 150-155 déjà calculés</h2>
+  <p class="hint">Calculés avec le modèle générique : relance « Améliorer ce stuff » pour les adapter aux sorts.</p>
   <div class="filters">
     <div class="chips" role="group" aria-label="Élément" id="pelems"></div>
     <select id="pprof" aria-label="Profil"><option value="hybride">Hybride</option><option value="dopou">Do pou</option></select>
@@ -304,12 +325,14 @@ details p,details li{color:var(--mute)}
     <ul>
       <li>Toutes les classes ont les mêmes caractéristiques de base en 3.8 : 6 PA (7 dès le niveau 100), 3 PM, 5 points de caractéristique par niveau. Par défaut, parchemins à 100 et points répartis à parts égales entre les éléments choisis ; tu peux tout régler dans l'onglet Stats.</li>
       <li>Coût des points : Force, Intelligence, Chance et Agilité coûtent 1 point jusqu'à 100, puis 2 jusqu'à 200, 3 jusqu'à 300, 4 au-delà. Vitalité : 1 point pour 1. Sagesse : 3 points pour 1.</li>
-      <li>Dégâts par tour = PA × 11 × (1 + (stat + puissance) / 100) avec un bonus critique, plus (dommages + dommages de l'élément + do crit) à chaque sort (un tous les 3,5 PA). En multi-éléments, c'est la moyenne des éléments choisis. Les sorts propres à chaque classe ne sont pas encore simulés.</li>
+      <li>Dégâts par tour (par défaut) = la meilleure suite de sorts de ta classe pour tes PA, calculée sur 4 tours : chaque sort compte avec son coût, ses lancers par tour et par cible, sa relance, et une seule variante par paire. Seuls les sorts de tes éléments comptent (plus ceux du « meilleur élément », et le neutre avec la Terre).</li>
+      <li>Dégâts d'un sort, comme en jeu : jet × (100 + stat + puissance) / 100 + dommages + dommages de l'élément (+ dommages critiques en coup critique), puis × % dommages aux sorts, × % dommages mêlée (portée 1) ou distance. Contre une cible : (dégâts − résistance fixe) × (100 − résistance %) / 100. Critique = taux du sort + ton % critique. Le score utilise une cible sans résistance ; la cible réglable sert à l'estimation.</li>
+      <li>Modèle générique (au choix, pour comparer) : PA × 11 × (1 + (stat + puissance) / 100) avec un bonus critique, plus (dommages + dommages de l'élément + do crit) tous les 3,5 PA, moyenne des éléments choisis.</li>
       <li>Poussée = (niveau / 2 + 32 + do pou) × cases bloquées par tour / 4 (« un peu » = 4 cases, « beaucoup » = 8).</li>
       <li>PM : +8 % de dégâts effectifs par PM au-delà de 5, plafonné à 7 PM.</li>
       <li>Survie : PV / (1 − résistances % moyennes − résistances fixes / 400), plafond de 50 % par élément. En PvP équilibré, aucune résistance ne doit être négative.</li>
       <li>Équilibré = part de dégâts et de survie par rapport au meilleur stuff possible de chaque côté (2 au maximum). Sagesse et prospection maximisent la stat, avec un léger bonus pour les dégâts.</li>
-      <li>Non comptés : effets de sorts des Dofus et des objets de classe, dégâts d'arme, tacle, fuite, retraits.</li>
+      <li>Non comptés dans le score : effets de sorts des Dofus et des objets de classe, poisons, invocations, effets sous condition d'état, dégâts d'arme (affichés à part), tacle, fuite, retraits.</li>
     </ul>
   </details>
   <p class="hint" style="margin-top:8px">Projet de fan non commercial. Données : Dofus 3.8 (dofusdude). Icônes : jeu Dofus, propriété d'Ankama. Règles appliquées : emplacements, anneaux et trophées identiques interdits, conditions des objets, « Bonus de panoplies &lt; 2 » des trophées de 3e génération. Objets de PNJ et de MJ masqués.</p>

@@ -8,6 +8,9 @@ const PRESETS = JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'presets.json'
 global.window = {};
 require(path.join(ROOT, 'web', 'core.js'));
 const C = global.window.Core;
+const SPELLS = JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'spells.json'), 'utf8'));
+C.setSpells(SPELLS);
+const CLASSES = DB.classes.map(c => c.id);
 const BY = Object.fromEntries(DB.items.map(i => [i.id, i]));
 const GEL = DB.items.find(i => i.n === 'Gelano').id;
 
@@ -20,6 +23,7 @@ const baseReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode
 function randomReq() {
   const R = baseReq();
   R.level = 1 + Math.floor(rnd() * 200);
+  R.cls = pick(CLASSES); R.model = rnd() < 0.25 ? 'generique' : 'sorts';
   R.elements = ELS.filter(() => rnd() < 0.4); if (!R.elements.length) R.elements = [pick(ELS)];
   R.cells = pick([0, 4, 8]); R.mode = pick(['pvp', 'pvm']); R.goal = pick(['bal', 'dmg', 'ehp', 'sag', 'pp']);
   R.w = pick([0.3, 0.5, 0.7]); R.roll = pick(['max', 'avg']); R.exo = rnd() < 0.5;
@@ -42,7 +46,7 @@ for (const p of PRESETS) {
   const R = Object.assign(baseReq(), { level: p.level, elements: [p.element], cells: p.profile === 'dopou' ? 8 : 4, minpa: p.a, minpm: p.b, goal: p.mode });
   cases.push({ R, ids: p.items });
 }
-for (let i = 0; i < 300; i++) { const R = randomReq(); cases.push({ R, ids: randomStuff(R) }); }
+for (let i = 0; i < 600; i++) { const R = randomReq(); cases.push({ R, ids: randomStuff(R) }); }
 
 const KEYS = ['pa', 'pm', 'po', 'vit', 'sag', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'cri', 'doPou', 'rT', 'fT', 'rCri', 'rPou'];
 const refs = { dmg: 3000, ehp: 7000 };
@@ -66,7 +70,8 @@ js.forEach((a, i) => {
     if (bad++ < 5) console.log('Écart cas', i, { js: a.obj, py: b.obj, stats: tdiff.map(k => `${k} ${a.t[k]}/${b.t[k]}`) });
   }
 });
-console.log(`Parité JS/Python : ${cases.length} cas, écart max ${worst.toFixed(5)}, ${bad} incohérence(s).`);
+const nSp = cases.filter(c => C.classSpells(c.R)).length;
+console.log(`Parité JS/Python : ${cases.length} cas (${nSp} avec les sorts de la classe), écart max ${worst.toFixed(5)}, ${bad} incohérence(s).`);
 
 // Chaque objet seul sur un stuff vide : les totaux bougent exactement de ses valeurs.
 let itemBad = 0;

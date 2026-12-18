@@ -66,19 +66,31 @@ Vérifications déjà faites :
 
 ## 4. Le modèle de score actuel (identique en JS et Python)
 
-- Dégâts/tour par élément = PA × 11 × (100 + stat + puissance)/100 × (1 + 0,2 × c)
-  + PA/3,5 × (dommages + dommages élément + c × do crit), avec c = min(1, (15 + %crit)/100).
-  En multi-éléments : moyenne des éléments choisis.
+- Dégâts/tour, modèle « sorts » (par défaut, R.model = 'sorts', données web/spells.json) :
+  meilleure suite de sorts de la classe sur H = 4 tours (sac à dos à choix multiples sur 4 × PA :
+  coût PA, lancers par tour et par cible pour une seule cible, relance et relance initiale, une seule
+  variante par paire), divisée par 4. Sorts retenus : niveau débloqué, au moins une ligne de dégâts,
+  toutes les lignes dans les éléments choisis, « meilleur élément » ou neutre (si Terre).
+  Valeur d'un lancer = (1 − c) × normal + c × critique, c = min(1, (critique du sort + %crit)/100),
+  lignes au jet moyen : jet × (100 + stat + puissance)/100 + do + do élément (+ do crit),
+  × (100 + % do sorts)/100 × (100 + % mêlée si portée max ≤ 1, sinon % distance)/100.
+  Lignes ignorées : poisons (duration > 0), déclencheurs autres que « I », cibles conditionnelles.
+  Le score vise une cible sans résistance ; l'affichage (Core.hit, arrondis à chaque étape) prend la
+  cible réglable R.tgt = {res, fix} : (dégâts − fixe) × (100 − %)/100. Dégâts d'arme : affichés seulement.
+- Modèle générique (R.model = 'generique', ou classe sans sort de dégâts dans ces éléments) :
+  PA × 11 × (100 + stat + puissance)/100 × (1 + 0,2 × c) + PA/3,5 × (dommages + dommages élément
+  + c × do crit), avec c = min(1, (15 + %crit)/100). En multi-éléments : moyenne des éléments choisis.
 - Poussée = (niveau/2 + 32 + do pou) × cases/4 (0, 4 ou 8 cases bloquées par tour).
 - Facteur PM : 1 + 0,08 × (min(PM, 7) − 5).
 - Survie : PV / (1 − rés% moyenne (plafond 50) − rés fixes moyennes/400) + 0,5 × rés poussée + 0,5 × rés crit.
 - Équilibré = 2 × (w × D/Dref + (1−w) × E/Eref), refs = meilleurs stuffs « dégâts » et « survie »
   de la même demande. En PvP équilibré, aucune résistance négative.
-- Le solveur exact linéarise autour du meilleur stuff connu (3 itérations), puis affine par recherche
-  locale sur le vrai score.
+- Le solveur exact linéarise les dégâts autour du meilleur stuff connu par dérivées numériques
+  (grad_dmg, valable pour les deux modèles ; 3 itérations), puis affine par recherche locale sur le vrai score.
+  Iop Terre 155 équilibré avec les sorts : optimum en ~40 s ; l'optimiseur du navigateur atteint ~97 %.
+- Les dégâts par tour des sorts sont mémorisés selon les seules stats utiles (DMG_KEYS) : JS et Python.
 
-Ce modèle est **générique** : il ne connaît pas les sorts des classes. C'est la plus grosse limite
-(tâche T3).
+Les 144 stuffs précalculés (presets.json) l'ont été avec le modèle générique.
 
 ## 5. Ce que l'utilisateur a demandé (à faire, dans cet ordre)
 
@@ -120,7 +132,9 @@ toutes les stats secondaires affichées, test par objet. Reste : jets réglables
 - Test obligatoire : pour chaque objet de la base, l'ajouter à un stuff vide change les totaux
   exactement de ses valeurs (hors bonus de panoplie et conditions).
 
-### T3. Sorts de chaque classe et estimation des dégâts
+### T3. Sorts de chaque classe et estimation des dégâts (FAIT, voir section 4)
+Reste possible : poisons, invocations, effets sous condition d'état, bonus de sorts des objets de classe,
+dégâts d'arme dans la suite de sorts, plusieurs cibles.
 - Importer les sorts de chaque classe et leurs niveaux (dégâts min/max par élément, critique, coût PA,
   portée, lancers par tour, par cible, relance, poussée), et les **variantes** de sorts.
 - **Estimation des dégâts** par sort, comme en jeu : min/max/moyenne, coup normal et critique, contre

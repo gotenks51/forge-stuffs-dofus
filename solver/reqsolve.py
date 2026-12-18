@@ -14,6 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB = json.load(open(os.path.join(ROOT, 'web', 'db.json'), encoding='utf-8'))
 ITEMS = {i['id']: i for i in DB['items']}
 SETS = {int(k): v for k, v in DB['sets'].items()}
+_SP = os.path.join(ROOT, 'web', 'spells.json')
+SPELLS = json.load(open(_SP, encoding='utf-8')) if os.path.exists(_SP) else None
 GEL = next(i['id'] for i in DB['items'] if i['n'] == 'Gelano')
 M = dict(PARCHO=100, BASE_PER_PA=11.0, PA_PER_CAST=3.5, SPELL_CRIT=15, CRIT_BASE_BONUS=0.2,
          PM_BONUS=0.08, PM_CAP=7, RES_CAP=50, HIT_REF=400, K_RPOU=0.5, K_RCRI=0.5)
@@ -145,14 +147,158 @@ def errors(ids, t, R):
     return errs
 
 
+# ---------- sorts de la classe (même code que web/core.js) ----------
+H = 4
+ELSTAT = {'N': 'for', 'T': 'for', 'F': 'int', 'E': 'cha', 'A': 'agi'}
+ELDOM = {'N': 'doN', 'T': 'doT', 'F': 'doF', 'E': 'doE', 'A': 'doA'}
+EL_CODE = {'Terre': 'T', 'Feu': 'F', 'Eau': 'E', 'Air': 'A'}
+_spell_cache = {}
+
+
+def grade_at(s, level):
+    g = None
+    for x in s['g']:
+        if x['l'] <= level:
+            g = x
+    return g
+
+
+def class_spells(R):
+    if not SPELLS or R.get('model') == 'generique':
+        return None
+    lst = SPELLS['classes'].get(str(R.get('cls', 8)))
+    if not lst:
+        return None
+    es = [EL_CODE[e] for e in els(R)]
+    key = (R.get('cls', 8), R['level'], ''.join(es))
+    if key in _spell_cache:
+        return _spell_cache[key]
+    ok = set(es) | {'B'}
+    if 'T' in es:
+        ok.add('N')
+    out = []
+    for s in lst:
+        g = grade_at(s, R['level'])
+        if not g or not g['d'] or g['pa'] < 1 or not all(l[0] in ok for l in g['d']):
+            continue
+        out.append({'id': s['id'], 'grp': min(s['id'], s['var']) if s.get('var') else s['id'], 'g': g,
+                    'melee': g['po'][1] <= 1})
+    _spell_cache[key] = out or None
+    return _spell_cache[key]
+
+
+def best_el(t):
+    b, v = 'T', t['for']
+    for e, k in (('F', 'int'), ('E', 'cha'), ('A', 'agi')):
+        if t[k] > v:
+            v, b = t[k], e
+    return b
+
+
+def line_val(t, el, jet, crit, melee, tg):
+    if el == 'B':
+        el = best_el(t)
+    x = jet * max(0, 100 + t[ELSTAT[el]] + t['pui']) / 100 + t['do'] + t[ELDOM[el]] + (t['doCri'] if crit else 0)
+    x = x * max(0, 100 + t['dSort']) / 100 * max(0, 100 + (t['dMel'] if melee else t['dDist'])) / 100
+    if tg:
+        x = (x - tg['fix']) * (100 - tg['res']) / 100
+    return max(0, x)
+
+
+def crit_chance(t, g):
+    return min(1, max(0, (g['cc'] + t['cri']) / 100)) if g['cc'] else 0
+
+
+def cast_value(t, sp, tg):
+    g = sp['g']
+    c = crit_chance(t, g)
+    n = k = 0
+    for l in g['d']:
+        n += l[3] * line_val(t, l[0], (l[1] + l[2]) / 2, False, sp['melee'], tg)
+    for l in g['c']:
+        k += l[3] * line_val(t, l[0], (l[1] + l[2]) / 2, True, sp['melee'], tg)
+    return (1 - c) * n + c * k
+
+
+def max_casts(g, pa):
+    per = min(g['lt'] or 10 ** 9, g['lc'] or 10 ** 9)
+    by_pa = H * pa // g['pa']
+    if g['cd'] > 0:
+        n = math.ceil(max(0, H - g['ic0']) / g['cd']) * (1 if per >= 10 ** 9 else per)
+    else:
+        n = by_pa if per >= 10 ** 9 else max(0, H - g['ic0']) * per
+    return min(n, by_pa)
+
+
+def rotation(t, R, tg=None):
+    """Meilleure suite de sorts sur H tours (sac à dos à choix multiples, une variante par paire)."""
+    L = class_spells(R)
+    if not L:
+        return None
+    pa = max(1, min(30, t['pa']))
+    C = H * pa
+    groups, gi = [], {}
+    for sp in L:
+        if sp['grp'] not in gi:
+            gi[sp['grp']] = len(groups)
+            groups.append([])
+        groups[gi[sp['grp']]].append(sp)
+    dp = [0] * (C + 1)
+    for grp in groups:
+        best = [-1] * (C + 1)
+        for sp in grp:
+            v, m = cast_value(t, sp, tg), max_casts(sp['g'], pa)
+            for k in range(1, m + 1):
+                w = k * sp['g']['pa']
+                if w > C:
+                    break
+                if k * v > best[w]:
+                    best[w] = k * v
+        items = [(w, b) for w, b in enumerate(best) if b >= 0]
+        nd = dp[:]
+        for c in range(1, C + 1):
+            m = nd[c]
+            for w, b in items:
+                if w > c:
+                    break
+                v = dp[c - w] + b
+                if v > m:
+                    m = v
+            nd[c] = m
+        dp = nd
+    return dp[C] / H
+
+
+DMG_KEYS = ('pa', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doN', 'doT', 'doF', 'doE', 'doA', 'doCri', 'cri', 'dSort',
+            'dMel', 'dDist')
+_dpt_memo = {}
+
+
+def spell_dpt(t, R):
+    """Dégâts par tour des sorts, mémorisés : seules les stats de DMG_KEYS comptent."""
+    if not class_spells(R):
+        return None
+    key = (R.get('cls', 8), R['level'], tuple(R['elements'])) + tuple(t[k] for k in DMG_KEYS)
+    v = _dpt_memo.get(key)
+    if v is None:
+        if len(_dpt_memo) > 200000:
+            _dpt_memo.clear()
+        v = _dpt_memo[key] = rotation(t, R)
+    return v
+
+
 def score(t, R):
     c = min(1, (M['SPELL_CRIT'] + t['cri']) / 100)
+    rot = spell_dpt(t, R)
     elem = 0
-    for e in els(R):
-        ch, dom = EL[e]
-        elem += t['pa'] * M['BASE_PER_PA'] * (100 + t[ch] + t['pui']) / 100 * (1 + M['CRIT_BASE_BONUS'] * c) \
-            + t['pa'] / M['PA_PER_CAST'] * (t['do'] + t[dom] + c * t['doCri'])
-    elem /= len(els(R))
+    if rot is not None:
+        elem = rot
+    else:
+        for e in els(R):
+            ch, dom = EL[e]
+            elem += t['pa'] * M['BASE_PER_PA'] * (100 + t[ch] + t['pui']) / 100 * (1 + M['CRIT_BASE_BONUS'] * c) \
+                + t['pa'] / M['PA_PER_CAST'] * (t['do'] + t[dom] + c * t['doCri'])
+        elem /= len(els(R))
     push = (R['level'] / 2 + 32 + t['doPou']) * R['cells'] / 4
     pmf = 1 + M['PM_BONUS'] * (min(t['pm'], M['PM_CAP']) - 5)
     hp = 50 + 5 * R['level'] + t['vit']
@@ -265,24 +411,10 @@ def cp_solve(R, goal, refs, lin, tl=60):
     if R['mode'] == 'pvp' and goal == 'bal':
         for r in RES:
             m.Add(T[r] >= 0)
-    # linéarisation autour de lin = (pa, pm, c, sp, hp, rf)
-    pa, pm, c0, sp, hp0, rf = lin
-    pmf = 1 + M['PM_BONUS'] * (min(pm, M['PM_CAP']) - 5)
-    kd = {}
-    n_el = len(els(R))
-    for e in els(R):
-        ch, dom = EL[e]
-        a = pmf * pa * M['BASE_PER_PA'] / 100 * (1 + M['CRIT_BASE_BONUS'] * c0) / n_el
-        kd[ch] = kd.get(ch, 0) + a
-        kd['pui'] = kd.get('pui', 0) + a
-        cast = pmf * pa / M['PA_PER_CAST'] / n_el
-        kd['do'] = kd.get('do', 0) + cast
-        kd[dom] = kd.get(dom, 0) + cast
-        kd['doCri'] = kd.get('doCri', 0) + cast * c0
-    kd['cri'] = pmf * pa * M['BASE_PER_PA'] * M['CRIT_BASE_BONUS'] * (100 + sp) / 1e4
-    kd['doPou'] = pmf * R['cells'] / 4
-    kd['pa'] = pmf * M['BASE_PER_PA'] * (100 + sp) / 100 * (1 + M['CRIT_BASE_BONUS'] * c0)
-    D = sum(int(round(1000 * w)) * T[k] for k, w in kd.items())
+    # linéarisation autour des totaux t0 : dérivées numériques des dégâts (sorts ou modèle générique)
+    t0, hp0, rf = lin
+    kd = grad_dmg(t0, R)
+    D = sum(int(round(1000 * w)) * T[k] for k, w in kd.items() if w)
     k_res = hp0 / (1 - rf) ** 2 / 500
     k_fix = hp0 / (1 - rf) ** 2 / (5 * M['HIT_REF'])
     ke = {'vit': 1.0, 'rPou': M['K_RPOU'], 'rCri': M['K_RCRI']}
@@ -314,13 +446,35 @@ def cp_solve(R, goal, refs, lin, tl=60):
     return [i for i, v in x.items() if sv.Value(v)], 'optimal' if st == cp_model.OPTIMAL else 'faisable'
 
 
+GRAD = {'for': 20, 'int': 20, 'cha': 20, 'agi': 20, 'pui': 20, 'do': 5, 'doT': 5, 'doF': 5, 'doE': 5, 'doA': 5,
+        'doN': 5, 'doCri': 5, 'cri': 5, 'doPou': 5, 'dSort': 5, 'dMel': 5, 'dDist': 5, 'pa': 1, 'pm': 1}
+
+
+def grad_dmg(t0, R):
+    """Dégâts gagnés par point de chaque stat autour de t0 (différences finies centrées)."""
+    k = {}
+    for s, h in GRAD.items():
+        a, b = dict(t0), dict(t0)
+        a[s] += h
+        b[s] -= h
+        k[s] = (score(a, R)['dmg'] - score(b, R)['dmg']) / (2 * h)
+    return k
+
+
+def start_point(R):
+    """Totaux typiques d'un bon stuff, pour la première linéarisation."""
+    t = base(R)
+    t.update(pa=11, pm=6, cri=15, pui=100)
+    for e in els(R):
+        t[EL[e][0]] = max(t[EL[e][0]], 800 * min(1, R['level'] / 200))
+    return (t, 3000, 0.15)
+
+
 def lin_point(ids, R):
     t = totals(ids, R)
-    ch = [EL[e][0] for e in els(R)]
     r = sum(min(50, t[k]) for k in RES) / 500
     f = sum(t[k] for k in FIX) / 5 / M['HIT_REF']
-    return (t['pa'], t['pm'], min(1, (15 + t['cri']) / 100), sum(t[c] for c in ch) / len(ch) + t['pui'],
-            50 + 5 * R['level'] + t['vit'], min(0.6, max(0, r + f)))
+    return (t, 50 + 5 * R['level'] + t['vit'], min(0.6, max(0, r + f)))
 
 
 def polish(ids, R, goal, refs, passes=8):
@@ -354,7 +508,7 @@ def polish(ids, R, goal, refs, passes=8):
 
 
 def run_goal(R, goal, refs, log):
-    lin = (11, 6, 0.3, 1000, 3000, 0.15)
+    lin = start_point(R)
     best_ids, best_o, status = None, -1e18, 'optimal'
     for it in range(3):
         ids, st = cp_solve(R, goal, refs, lin)
@@ -374,7 +528,7 @@ def run_goal(R, goal, refs, log):
 
 def solve_request(R, log=lambda s: None):
     R = dict(dict(cells=4, mode='pvp', goal='bal', w=0.5, minpa=0, minpm=0, minpo=-99, exo=True, roll='max',
-                  rare=False, excluded=[]), **R)
+                  rare=False, excluded=[], cls=8, model='sorts'), **R)
     t0 = time.time()
     if R['goal'] in ('bal',):
         d_ids, _, _ = run_goal(R, 'dmg', (3000, 7000), log)
