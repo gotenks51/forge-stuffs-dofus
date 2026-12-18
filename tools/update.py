@@ -313,6 +313,48 @@ def portraits(classes, version):
     return have
 
 
+# Première tête de chaque classe (mâle, femelle) : identifiants de skin de la table Heads du jeu.
+# Forgelance (20) et Bellaphone (21) n'en ont pas encore : elles gardent le portrait.
+HEADS = {1: (2012, 2020), 2: (2028, 2036), 3: (2044, 2052), 4: (2060, 2068), 5: (2076, 2084),
+         6: (2092, 2100), 7: (2108, 2116), 8: (2124, 2132), 9: (2140, 2148), 10: (2156, 2164),
+         11: (2172, 2180), 12: (2188, 2196), 13: (2204, 2212), 14: (2220, 2228), 15: (2236, 2244),
+         16: (3183, 3191), 17: (3289, 3297), 18: (3502, 3510)}
+RENDERER = 'https://static.ankama.com/dofus/renderer/look/{}/full/1/300_400-10.png'
+
+
+def characters(version, offline):
+    """Personnage entier (mâle, femelle, couleurs de la classe) rendu par le serveur d'Ankama
+    -> web/img/classes/<id>-<m|f>-full.webp ; renvoie {id classe: ['m', 'f']}."""
+    from PIL import Image
+    import io
+    import spells as SP
+    d = os.path.join(WEB, 'img', 'classes')
+    have = {}
+    for b in SP.records(os.path.join(tables_dir(version), 'breeds.json')):
+        if b['id'] not in HEADS:
+            continue
+        for k, (x, sex) in enumerate((('m', 'male'), ('f', 'female'))):
+            out = os.path.join(d, f"{b['id']}-{x}-full.webp")
+            if not offline:
+                parts = b[f'{sex}Look'].strip('{}').split('|')
+                cols = SP.arr(b[f'{sex}Colors'])[:5]
+                look = '{1|%s,%d|%s|%s}' % (parts[1].split(',')[0], HEADS[b['id']][k],
+                                             ','.join(f'{i + 1}={c}' for i, c in enumerate(cols)),
+                                             round(int(parts[3]) * 2.4))  # échelle du jeu × 2,4 : ~300 px
+                try:
+                    im = Image.open(io.BytesIO(get(RENDERER.format(look.encode().hex()), binary=True))).convert('RGBA')
+                    box = im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
+                    # on coupe l'ombre au sol et les marges vides
+                    im = im.crop(box) if box else im
+                    im.save(out, 'WEBP', quality=88, method=6)
+                except Exception as e:
+                    log(f"  personnage {b['id']}-{x} : {e}")
+            if os.path.exists(out):
+                have.setdefault(b['id'], []).append(x)
+    log(f'  personnages entiers : {sum(len(v) for v in have.values())} images pour {len(have)} classes')
+    return have
+
+
 def spell_sheet(version, icon_ids):
     """Planche des icônes de sorts -> web/img/spells.webp ; renvoie {iconId: case}."""
     from PIL import Image
@@ -403,12 +445,14 @@ def main():
     log(f"  web/spells.json : {sum(len(c) for c in sp['classes'].values())} sorts, "
         f"{os.path.getsize(os.path.join(WEB, 'spells.json')) // 1024} Ko")
     art = portraits(classes, version)
+    full = characters(version, a.hors_ligne)
     # coûts des caractéristiques par classe (référence ; le moteur suppose les mêmes pour toutes)
     save_json(raw_path('breeds.json'), {str(c['id']): dict(n=c['n'], **c['costs']) for c in classes})
     same = len({json.dumps(c['costs'], sort_keys=True) for c in classes}) == 1
     log('  coûts des caractéristiques : ' + ('identiques pour toutes les classes' if same else
                                               'DIFFÉRENTS selon la classe : à reporter dans core.js et reqsolve.py'))
-    db_classes = sorted([dict(id=c['id'], n=c['n'], **({'art': art[c['id']]} if art.get(c['id']) else {}))
+    db_classes = sorted([dict(id=c['id'], n=c['n'], **({'art': art[c['id']]} if art.get(c['id']) else {}),
+                              **({'full': full[c['id']]} if full.get(c['id']) else {}))
                          for c in classes], key=lambda c: c['n'])
 
     for it in items:

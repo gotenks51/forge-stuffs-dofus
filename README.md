@@ -63,6 +63,7 @@ Il faut Pillow (`pip install pillow`). `--hors-ligne` reconstruit sans rien ret�
 ## Sources et droits
 
 - Objets et panoplies : API dofusdude (https://api.dofusdu.de).
+- Personnages entiers : rendus par le serveur d'images d'Ankama (static.ankama.com).
 - Classes, sorts, icônes de sorts, portraits : fichiers de Dofus 3 exportés par dofusdude
   (https://github.com/dofusdude/dofus3-main). DofusDB n'est pas utilisé.
 - Icônes : jeu Dofus. Toutes les données et images de Dofus appartiennent à Ankama.

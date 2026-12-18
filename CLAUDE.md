@@ -26,9 +26,10 @@ web/index.html       le site (mobile d'abord, thème sombre inspiré de DofusBoo
 web/core.js          moteur JS : totaux, conditions, score, optimiseur local (recherche locale + panoplies)
 web/app.js           interface ; détecte /api/health pour activer le bouton « Calcul exact »
 web/db.json          base : 3 815 équipements, 534 panoplies, 20 classes (champ ic = icône dans img/items.webp,
-                     w.dmg = lignes de dégâts d'arme, classes[].art = portraits disponibles)
+                     w.dmg = lignes de dégâts d'arme, classes[].art = portraits, classes[].full = personnages entiers)
 web/spells.json      sorts des 20 classes (niveaux, dégâts normaux/critiques, PA, portée, lancers, variantes)
-web/img/spells.webp  icônes des sorts ; web/img/classes/<id>-m.png / -f.png : portraits officiels
+web/img/spells.webp  icônes des sorts ; web/img/classes/<id>-m.png / -f.png : portraits officiels ;
+                     <id>-m-full.webp / -f-full.webp : personnage entier (18 classes, rendu static.ankama.com)
 web/presets.json     144 stuffs Iop 150-155 précalculés (4 éléments × hybride/do pou × 3 objectifs × 6 PA/PM)
 web/img/             items.webp (planche 64 colonnes × cases de 48 px), stats/*.png, classes/<id>.png
 tools/update.py      mise à jour complète à chaque patch (T1 fait) ; tools/spells.py : classes et sorts
@@ -100,7 +101,16 @@ faits majoritairement par IA et la mise à disposition de ses données à une IA
 Classes, sorts, icônes et portraits viennent des fichiers du jeu exportés par dofusdude
 (https://github.com/dofusdude/dofus3-main/releases/download/<version>/<fichier>, tables Unity :
 `references.RefIds[].data`). Les grandes illustrations de dofus.com ne sont pas téléchargeables
-automatiquement : le centre de l'inventaire montre le portrait officiel du jeu (64 px), mâle ou femelle.
+automatiquement. Le centre de l'inventaire montre le personnage entier rendu par le serveur d'Ankama
+(static.ankama.com/dofus/renderer/look/<look en hexadécimal>/full/1/300_400-10.png, look = corps, tête,
+couleurs de la classe ; têtes : constante HEADS de tools/update.py, issue de la table Heads du jeu). Forgelance
+et Bellaphone n'ont pas de tête connue (Bellaphone n'est pas rendu du tout) : elles gardent le portrait 64 px.
+
+### Interface façon DofusBook (FAIT)
+Grand personnage au centre ; fiche objet (jets min–max, jet retenu, arme, conditions, panoplie et paliers)
+au survol sur PC et en haut du sélecteur sur téléphone ; sur PC ≥ 1280 px, 3 colonnes (inventaire puis
+demande | caractéristiques | sorts, colonnes 2 et 3 collantes à défilement propre). app.js déplace #spells
+dans #spcol sur grand écran.
 Texte d'origine de la tâche :
 - Télécharger depuis l'API dofusdude (`https://api.dofusdu.de/dofus3/v1/fr/items/equipment/all`,
   `/sets/all`) ; les classes et sorts depuis l'API DofusDB (`https://api.dofusdb.fr/breeds`,

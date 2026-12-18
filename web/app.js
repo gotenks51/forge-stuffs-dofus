@@ -103,7 +103,7 @@ function slotBtn(key, ev, area) {
   const [, type, label] = SLOT[key];
   const it = BY[S.eq[key]];
   const bad = it && ((it.cond && !C.condOk(it.cond, ev.t)) || it.lvl > S.req.level);
-  return `<button class="slot ${bad ? 'bad' : ''}" style="grid-area:${area}" data-slot="${key}" aria-pressed="${picking === key && sheetOpen()}" aria-label="${esc(label)}${it ? ' : ' + esc(it.n) : ' (vide)'}" title="${esc(it ? it.n : label)}">
+  return `<button class="slot ${bad ? 'bad' : ''}" style="grid-area:${area}" data-slot="${key}"${it ? ` data-tip="${it.id}"` : ''} aria-pressed="${picking === key && sheetOpen()}" aria-label="${esc(label)}${it ? ' : ' + esc(it.n) : ' (vide)'}" title="${esc(it ? it.n : label)}">
     ${it ? icon(it, 56) + `<span class="lv">${it.lvl}</span>` : icon(GHOST[type], 56, 'ghost')}</button>`;
 }
 function breakdown(k, ev) {
@@ -166,6 +166,7 @@ function setTab(tab, scroll = true) {
 }
 function render() {
   const ev = evaluate(S.eq);
+  LAST_EV = ev; hideTip();
   const { t, sc, errs } = ev;
   const R = S.req, cname = CLS[R.cls] || 'Iop';
   $('inv').style.setProperty('--cls', CLS_COLOR[cname] || '#de3207');
@@ -173,7 +174,7 @@ function render() {
   const els = R.elements.length ? R.elements : ['Terre'];
   const dofus = SLOTS.filter(s => s[1] === 'dofus').map(s => s[0]);
   $('doll').innerHTML = LEFT.map((k, i) => slotBtn(k, ev, `${i + 1}/1`)).join('') + RIGHT.map((k, i) => slotBtn(k, ev, `${i + 1}/5`)).join('')
-    + `<div class="hero"><div class="fig">${heroImg(R)}</div>
+    + `<div class="hero"><div class="fig ${heroFull(R) ? 'full' : ''}">${heroImg(R)}</div>
       <div class="nm">${esc(cname)}</div>
       <div class="els">${els.map(e => `<img src="img/stats/${ELS.find(x => x[0] === e)[1]}.png" alt="${e}" title="${e}">`).join('')}${+R.cells ? '<img src="img/stats/dmgPoussee.png" alt="Do pou" title="Dommages de poussée">' : ''}</div></div>`
     + slotBtn(dofus[0], ev, '5/3') + dofus.slice(1).map((k, i) => slotBtn(k, ev, `6/${i + 1}`)).join('');
@@ -207,10 +208,15 @@ function render() {
   renderCompare(ev);
   snapState();
 }
-// illustration officielle de la classe (mâle ou femelle), sinon l'emblème
+// personnage entier (rendu officiel), sinon portrait du jeu, sinon l'emblème
+function heroFull(R) {
+  const c = DB.classes.find(x => x.id === +R.cls), sex = R.sex === 'f' ? 'f' : 'm';
+  return c && c.full && c.full.includes(sex) ? sex : null;
+}
 function heroImg(R) {
   const c = DB.classes.find(x => x.id === +R.cls), sex = R.sex === 'f' ? 'f' : 'm';
-  const emb = `img/classes/${+R.cls}.png`;
+  const emb = `img/classes/${+R.cls}.png`, full = heroFull(R);
+  if (full) return `<img class="body" src="img/classes/${+R.cls}-${full}-full.webp" alt="${esc(c.n)} ${full === 'f' ? 'femelle' : 'mâle'}"><img class="emb" src="${emb}" alt="">`;
   if (!c || !c.art || !c.art.length) return `<img src="${emb}" alt="">`;
   const s = c.art.includes(sex) ? sex : c.art[0];
   return `<img class="art" src="img/classes/${+R.cls}-${s}.png" alt="${esc(c.n)} ${s === 'f' ? 'femelle' : 'mâle'}" onerror="this.onerror=null;this.className='';this.src='${emb}'"><img class="emb" src="${emb}" alt="">`;
@@ -292,6 +298,55 @@ function fxHtml(it) {
     return `<span class="${e[2] < 0 ? 'neg' : ''}">${si(e[0])}${v} ${LABEL[e[0]] || e[0]}</span>`;
   }).join('');
 }
+// ---------- fiche objet (survol sur PC, dans le sélecteur sur téléphone) ----------
+const EL_NAME = { N: 'Neutre', T: 'Terre', F: 'Feu', E: 'Eau', A: 'Air' };
+let LAST_EV = null;
+function itemCard(it, ev, bare = false) {
+  const R = S.req, t = ev.t, worn = Object.values(S.eq).includes(it.id);
+  const used = e => R.roll === 'avg' ? Math.round((e[1] + e[2]) / 2) : e[2];
+  const fx = it.fx.filter(e => e[1] || e[2]).map(e => {
+    const v = used(e), span = e[1] !== e[2];
+    return `<li class="${v < 0 ? 'neg' : ''}">${si(e[0])}<span>${fmt(v)} ${esc(LABEL[e[0]] || e[0])}</span>${span ? `<em title="Jet de l'objet (le calcul prend ${R.roll === 'avg' ? 'le jet moyen' : 'le jet parfait'})">${fmt(e[1])} à ${fmt(e[2])}</em>` : ''}</li>`;
+  }).join('');
+  const other = (it.other || []).map(x => `<li class="oth">${esc(x)}</li>`).join('');
+  let weapon = '';
+  if (it.w) {
+    const w = it.w;
+    weapon = `<div class="cw">${w.pa} PA · portée ${w.po?.[0] ?? 1} à ${w.po?.[1] ?? 1} · ${w.nb || 1} fois par tour${w.cc ? ` · critique ${w.cc} %${w.cb ? ` (+${w.cb} dégâts)` : ''}` : ''}</div>`;
+  }
+  const cond = it.cond ? `<div class="cc ${C.condOk(it.cond, t) ? 'ok' : 'ko'}">Condition : ${esc(C.condText(it.cond).replace(/^\((.*)\)$/, '$1'))} ${C.condOk(it.cond, t) ? '✓' : '✗ non remplie'}</div>` : '';
+  const lvl = it.lvl > R.level ? `<div class="cc ko">Niveau ${it.lvl} : trop haut pour un personnage niveau ${R.level}</div>` : '';
+  let set = '';
+  const st = it.set != null && DB.sets[it.set];
+  if (st) {
+    const n = t._sets?.[it.set] || 0, tiers = Object.keys(st.b).map(Number).sort((a, b) => a - b);
+    set = `<div class="cs"><b>${esc(st.n)}</b> <span class="meta">${worn ? `${n} objet${n > 1 ? 's' : ''} porté${n > 1 ? 's' : ''} sur ${st.items.length}` : `${st.items.length} objets`}</span>
+      <div class="ci">${st.items.map(id => BY[id]).filter(Boolean).map(x => `<span class="${Object.values(S.eq).includes(x.id) ? 'on' : ''}" title="${esc(x.n)}">${icon(x, 26)}</span>`).join('')}</div>
+      ${tiers.map(k => `<div class="tier ${worn && k === n ? 'on' : ''}"><span>${k} objets</span> ${st.b[k].map(([s, v]) => `${fmt(v)} ${esc(LABEL[s] || s)}`).join(', ')}</div>`).join('')}</div>`;
+  }
+  const head = bare ? '' : `<div class="ch">${icon(it, 52)}<div><b>${esc(it.n)}</b><span class="meta">${esc(it.t)} · niveau ${it.lvl}${it.rare ? ' · Dofus rare' : ''}</span></div></div>`;
+  return `<div class="card">${head}${weapon}<ul class="cfx">${fx}${other}</ul>${cond}${lvl}${set}</div>`;
+}
+function showTip(el) {
+  const it = BY[+el.dataset.tip], tip = $('tip');
+  if (!it || !LAST_EV) return;
+  tip.innerHTML = itemCard(it, LAST_EV);
+  tip.hidden = false;
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = r.right + 10, y = r.top;
+  if (x + w > innerWidth - 8) x = r.left - w - 10;
+  if (x < 8) x = Math.max(8, Math.min(innerWidth - w - 8, r.left));
+  y = Math.max(8, Math.min(innerHeight - h - 8, y));
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function hideTip() { const t = $('tip'); if (t) t.hidden = true; }
+if (matchMedia('(hover:hover) and (pointer:fine)').matches) {
+  document.addEventListener('mouseover', e => {
+    const el = e.target.closest?.('[data-tip]');
+    if (el) showTip(el); else hideTip();
+  });
+  addEventListener('scroll', hideTip, true);
+}
 function candidates(key) {
   const type = SLOT[key][1], R = S.req, ex = new Set(R.excluded);
   return DB.items.filter(i => i.slot === type && i.lvl <= R.level && !i.bl && !ex.has(i.id) && (R.rare || !i.rare) && C.usable(i));
@@ -299,7 +354,8 @@ function candidates(key) {
 function renderPicker(base) {
   $('pslot').textContent = SLOT[picking][2];
   const ci = BY[S.eq[picking]];
-  $('cur').innerHTML = ci ? `${icon(ci, 44)}<span style="flex:1"><b>${esc(ci.n)}</b><br><span style="color:var(--mute);font-size:12px">Équipé · niv. ${ci.lvl}</span></span><button data-unequip="1">Retirer</button>`
+  $('cur').innerHTML = ci ? `<div class="curh">${icon(ci, 44)}<span style="flex:1"><b>${esc(ci.n)}</b><br><span style="color:var(--mute);font-size:12px">Équipé · niv. ${ci.lvl}</span></span><button data-unequip="1">Retirer</button></div>
+    <details class="curd" open><summary>Fiche de l'objet</summary>${itemCard(ci, base, true)}</details>`
     : `<span style="color:var(--mute)">Emplacement vide. Les objets sont classés selon ce qu'ils apportent à ta demande.</span>`;
   const q = norm($('q').value.trim());
   let list = candidates(picking);
@@ -321,7 +377,7 @@ function renderPicker(base) {
     const txt = key === 'dmg' || key === 'ehp' ? (main >= 0 ? '+' : '') + fmt(main) : (d.score >= 0 ? '+' : '') + d.score.toFixed(3);
     const set = it.set != null && DB.sets[it.set] ? ` · ${esc(DB.sets[it.set].n)}` : '';
     return `<div class="it ${it.id === cur ? 'cur' : ''}">
-      <button class="eqb" data-id="${it.id}" aria-label="Équiper ${esc(it.n)}">${icon(it, 48)}
+      <button class="eqb" data-id="${it.id}" data-tip="${it.id}" aria-label="Équiper ${esc(it.n)}">${icon(it, 48)}
         <span><span class="nm">${esc(it.n)}</span><br><span class="meta">${esc(it.t)} · niv. ${it.lvl}${set}</span></span>
         <span class="dl ${d.score > 0.0005 ? 'up' : d.score < -0.0005 ? 'down' : ''}">${txt}<br><span class="meta">${fmt(ev.sc.dmg)} dmg · ${fmt(ev.sc.ehp)} PV</span></span></button>
       <div class="fx">${fxHtml(it)}</div>
@@ -550,6 +606,15 @@ async function fetchJSON(url, label) {
   return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
 }
 
+// grand écran : la boîte des sorts va dans sa propre colonne ; sinon elle reste sous le score
+const WIDE = matchMedia('(min-width:1280px)');
+function placeSpells() {
+  const box = $('spells'), col = $('spcol'), stats = document.querySelector('[data-panel=stats]');
+  if (!box || !col) return;
+  if (WIDE.matches) { if (box.parentNode !== col) col.prepend(box); }
+  else if (box.parentNode !== stats) stats.children[0].after(box);
+}
+WIDE.addEventListener?.('change', placeSpells);
 async function start(data) {
   S = Object.assign(defaults(), data && data.S ? data.S : {});
   S.req = Object.assign(defReq(), S.req || {});
@@ -573,7 +638,7 @@ async function start(data) {
     const rec = PRESETS.find(p => p.recommended && p.element === 'Terre' && p.profile === 'hybride' && p.mode === 'bal');
     if (rec) { S.eq = toEq(rec.items); S.name = 'Iop Terre 155 (précalculé)'; S.req.level = rec.level; S.req.minpa = rec.a; S.req.minpm = rec.b; }
   }
-  renderReq(); bind(); renderPresets(); render(); setTab(S.tab || 'req', false);
+  placeSpells(); renderReq(); bind(); renderPresets(); render(); setTab(S.tab || 'req', false);
   setProg('Prêt. Remplis ta demande puis lance « Optimiser maintenant ».');
   setStatus('Touche un emplacement pour voir les objets classés pour ta demande.');
   try { local = !!(await Promise.race([fetch('api/health').then(r => r.ok && r.json()), new Promise(r => setTimeout(() => r(null), 3000))]))?.exact; } catch (e) { local = false; }
