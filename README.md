@@ -1,4 +1,4 @@
-# Forgemaître : optimiseur de stuffs Dofus
+# Dofus Stuff : optimiseur de stuffs
 
 Un optimiseur de stuffs pour Dofus 3.8, dans l'esprit de DofusBook. Tu remplis une demande
 (classe, niveau, éléments, dommages de poussée, PvP ou PvM, objectif), et la forge cherche la

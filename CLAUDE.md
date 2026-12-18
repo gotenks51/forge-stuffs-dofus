@@ -1,4 +1,4 @@
-# Forgemaître (optimiseur de stuffs Dofus) : cahier des charges pour Claude Code
+# Dofus Stuff (optimiseur de stuffs) : cahier des charges pour Claude Code
 
 Ce fichier est la référence du projet. Lis-le en entier avant de modifier quoi que ce soit.
 L'utilisateur parle français, joue sur Windows et teste aussi sur iPhone. Réponds-lui en français.
