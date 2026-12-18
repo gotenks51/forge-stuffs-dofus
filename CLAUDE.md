@@ -96,7 +96,10 @@ Vérifications déjà faites :
 - Équilibré = 2 × (w × D/Dref + (1−w) × E/Eref), refs = meilleurs stuffs « dégâts » et « survie »
   de la même demande. En PvP équilibré, aucune résistance négative.
 - Le solveur exact linéarise les dégâts autour du meilleur stuff connu par dérivées numériques
-  (grad_dmg, valable pour les deux modèles ; 3 itérations), puis affine par recherche locale sur le vrai score.
+  (grad_dmg, valable pour les deux modèles ; jusqu'à 6 itérations), puis affine par recherche locale sur le vrai score.
+  Survie : tangente exacte de PV/(1 − x) (x = (4 × Σ rés % plafonnées + Σ rés fixes)/2000, borne x ≤ 0,95) ;
+  objectif « survie » seul (et référence E de l'équilibré) par la méthode de Dinkelbach : max PV − λ(1 − x),
+  λ = rapport du stuff précédent, jusqu'à convergence (exact pour le rapport ; rés poussée/crit au point courant).
   Iop Terre 155 équilibré avec les sorts : optimum en ~40 s ; l'optimiseur du navigateur atteint ~97 %.
 - Les dégâts par tour des sorts sont mémorisés selon les seules stats utiles (DMG_KEYS) : JS et Python.
 
@@ -173,8 +176,9 @@ Crâ Air 200 équilibré, Iop Feu/Eau 200 dégâts, sans stuffs précalculés co
 Ce qui a compté : échanges par paires incluant toujours les meilleurs objets à PA/PM (le palier 12 PA demande
 deux changements), essai forcé 12 PA / 6 PM puis retour à la demande, perturbations de 3 à 9 objets avec une
 phase à pénalités adoucies (R._soft, interne au JS), totaux incrémentaux par emplacement (addItem) et copies à
-forme fixe (cloner) : ~35 % plus rapide. Attention : le « calcul exact » n'est exact que pour le modèle
-linéarisé ; sur Crâ 200 sa référence « survie » est battue par le navigateur (16 908 PV eff. contre 6 549).
+forme fixe (cloner) : ~35 % plus rapide. Le « calcul exact » reste exact pour la survie (Dinkelbach) mais linéarise
+les dégâts. Survie max (exact / navigateur) : Iop 155 8 196 / 8 180, Crâ 200 17 789 / 17 029 ; Crâ 200 équilibré exact en ~120 s (avant la correction
+de la survie, l'exact trouvait 7 953 et 17 669 : il était battu par le navigateur sur Iop).
 Reste : exo Invocation, jets forgemagés éditables (overmax).
 - Un exo par objet au maximum : PA, PM, PO ou Invocation (vérifier les règles 3.8 avant de coder :
   conditions des objets « PA < 12 », etc.). Option dans la demande : nombre d'exos autorisés et types.

@@ -441,7 +441,7 @@ def pool(R):
     return out
 
 
-def cp_solve(R, goal, refs, lin, tl=60):
+def cp_solve(R, goal, refs, lin, tl=60, lam=None):
     """Résolution exacte d'une linéarisation de l'objectif autour du point `lin`."""
     P = pool(R)
     m = cp_model.CpModel()
@@ -529,17 +529,25 @@ def cp_solve(R, goal, refs, lin, tl=60):
     t0, hp0, rf = lin
     kd = grad_dmg(t0, R)
     D = sum(int(round(1000 * w)) * T[k] for k, w in kd.items() if w)
-    k_res = hp0 / (1 - rf) ** 2 / 500
-    k_fix = hp0 / (1 - rf) ** 2 / (5 * M['HIT_REF'])
-    ke = {'vit': 1.0, 'rPou': M['K_RPOU'], 'rCri': M['K_RCRI']}
-    for f in FIX:
-        ke[f] = k_fix
+    # survie = PV / (1 - x) + 0,5 rés poussée + 0,5 rés crit, avec x = S / 2000,
+    # S = 4 × somme des rés % (plafonnées à 50) + somme des rés fixes
     caps = []
     for r in RES:
         v = m.NewIntVar(-300, M['RES_CAP'], '')
         m.Add(v <= T[r])
         caps.append(v)
-    E = sum(int(round(1000 * w)) * T[k] for k, w in ke.items()) + int(round(1000 * k_res)) * sum(caps)
+    S = 4 * sum(caps) + sum(T[f] for f in FIX)
+    m.Add(S <= 1900)                                   # 1 - x >= 0,05 (même borne que le score)
+    hpv = T['vit']                                     # PV = constante + vitalité
+    if goal == 'ehp' and lam is not None:
+        # Dinkelbach : max PV - lam (1 - x), exact pour le rapport ; résistances poussée/crit au point courant
+        E = 2000 * hpv + int(round(lam)) * S + int(round(1000 * (1 - rf))) * (T['rPou'] + T['rCri'])
+    else:
+        # tangente de la survie autour du point (hp0, rf)
+        g = 1 / (1 - rf)
+        k_s = hp0 * g * g / 2000
+        E = int(round(1000 * g)) * hpv + int(round(1000 * k_s)) * S \
+            + int(round(1000 * M['K_RPOU'])) * T['rPou'] + int(round(1000 * M['K_RCRI'])) * T['rCri']
     d, e = refs
     if goal == 'dmg':
         m.Maximize(D)
@@ -588,7 +596,7 @@ def lin_point(ids, R):
     t = objective(ids, R, R['goal'], (3000, 7000))[2]
     r = sum(min(50, t[k]) for k in RES) / 500
     f = sum(t[k] for k in FIX) / 5 / M['HIT_REF']
-    return (t, 50 + 5 * R['level'] + t['vit'], min(0.6, max(0, r + f)))
+    return (t, 50 + 5 * R['level'] + t['vit'], min(0.95, max(0, r + f)))
 
 
 def polish(ids, R, goal, refs, passes=8):
@@ -621,11 +629,22 @@ def polish(ids, R, goal, refs, passes=8):
     return [i for i in cur if i], best
 
 
+def ratio_point(ids, R):
+    """Rapport PV / (1 - x) du stuff (survie sans les rés poussée/crit) et point de linéarisation."""
+    lin = lin_point(ids, R)
+    t, hp, _ = lin
+    x = (4 * sum(min(M['RES_CAP'], t[k]) for k in RES) + sum(t[k] for k in FIX)) / 2000
+    return hp / max(0.05, 1 - x), lin
+
+
 def run_goal(R, goal, refs, log):
+    """Résout la linéarisation, affine sur le vrai score, puis relinéarise au nouveau point.
+    Survie seule : méthode de Dinkelbach (le rapport PV / (1 - rés) est maximisé exactement)."""
     lin = start_point(R)
+    lam = 0.0 if goal == 'ehp' else None
     best_ids, best_o, status = None, -1e18, 'optimal'
-    for it in range(3):
-        ids, st = cp_solve(R, goal, refs, lin)
+    for it in range(8 if goal == 'ehp' else 6):
+        ids, st = cp_solve(R, goal, refs, lin, tl=30 if goal == 'ehp' else 60, lam=lam)
         if ids is None:
             if best_ids is None:
                 return None, None, st
@@ -634,7 +653,10 @@ def run_goal(R, goal, refs, log):
         log(f'  {goal} itération {it + 1} : {o:.4f}')
         if o > best_o + 1e-9:
             best_ids, best_o, status = ids, o, st
-            lin = lin_point(ids, R)
+            if lam is not None:
+                lam, lin = ratio_point(ids, R)
+            else:
+                lin = lin_point(ids, R)
         else:
             break
     return best_ids, best_o, status
