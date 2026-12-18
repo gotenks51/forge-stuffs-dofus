@@ -395,10 +395,6 @@ function renderPicker(base) {
 }
 
 // ---------- optimisation ----------
-function presetStarts(R) {
-  return PRESETS.filter(p => p.items.every(id => BY[id] && BY[id].lvl <= R.level) && (R.elements.length !== 1 || p.element === R.elements[0]))
-    .sort((a, b) => b.bal - a.bal).slice(0, 3).map(p => toEq(p.items));
-}
 async function runOpt(fromCurrent) {
   if (busy) return; busy = true;
   for (const b of ['opt', 'improve', 'ask']) $(b).disabled = true;
@@ -408,7 +404,7 @@ async function runOpt(fromCurrent) {
   try {
     const res = await C.optimize(DB, R, {
       BY, tick, refs: refs(), kicks: fromCurrent ? 2 : 4,
-      starts: fromCurrent ? [S.eq] : [S.eq, ...presetStarts(R)],
+      starts: [S.eq], // les stuffs précalculés n'aident plus l'optimiseur et le ralentissent
       progress: m => { setProg(`Optimisation : ${m}…`); setStatus(`Optimisation : ${m}…`); },
     });
     refsBySig[sig(R)] = res.refs;

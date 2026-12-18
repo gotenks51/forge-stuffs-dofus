@@ -41,7 +41,7 @@ data/cache/          non versionné : tables et archives d'images du jeu (data/c
 Vérifications déjà faites :
 - Le JS (web/core.js) et le Python (solver/reqsolve.py) donnent le même score (écart < 0,05).
 - Les 144 stuffs précalculés respectent toutes les règles d'équipement.
-- L'optimiseur du navigateur atteint environ 99,7 % de l'optimum exact (test Iop Terre 155).
+- L'optimiseur du navigateur atteint 99,6 à 99,9 % du calcul exact (3 demandes, voir T4).
 - Bout en bout : `python server.py`, bouton « Calcul exact » → optimum prouvé en environ 30 s.
 - Détail des stats : pour les 42 stats affichées, la somme des sources égale le total.
 - `node tests/parity.js` : 444 cas (presets + demandes aléatoires avec parchemins, points manuels, exos,
@@ -168,7 +168,13 @@ dégâts d'arme dans la suite de sorts, plusieurs cibles.
 Fait : exos PA/PM/PO choisis par l'optimiseur (JS) et par CP-SAT (variables e_k, contraintes de Hall,
 plafonds par AddMinEquality), option « Sans exo » / « À la main », badge PA/PM/PO sur l'objet exoté.
 Iop Terre 155 équilibré exact : 3 120 dégâts / 4 723 PV eff. avec exos, 2 682 / 4 983 sans ; ~65 s.
-L'optimiseur du navigateur n'atteint qu'environ 94 % de l'exact avec exos (17 s) : à améliorer.
+Optimiseur du navigateur (amélioré) : 99,6 / 99,8 / 99,9 % de l'exact en ~30 s (Node) sur Iop Terre 155 équilibré,
+Crâ Air 200 équilibré, Iop Feu/Eau 200 dégâts, sans stuffs précalculés comme départs (ils n'aidaient plus).
+Ce qui a compté : échanges par paires incluant toujours les meilleurs objets à PA/PM (le palier 12 PA demande
+deux changements), essai forcé 12 PA / 6 PM puis retour à la demande, perturbations de 3 à 9 objets avec une
+phase à pénalités adoucies (R._soft, interne au JS), totaux incrémentaux par emplacement (addItem) et copies à
+forme fixe (cloner) : ~35 % plus rapide. Attention : le « calcul exact » n'est exact que pour le modèle
+linéarisé ; sur Crâ 200 sa référence « survie » est battue par le navigateur (16 908 PV eff. contre 6 549).
 Reste : exo Invocation, jets forgemagés éditables (overmax).
 - Un exo par objet au maximum : PA, PM, PO ou Invocation (vérifier les règles 3.8 avant de coder :
   conditions des objets « PA < 12 », etc.). Option dans la demande : nombre d'exos autorisés et types.

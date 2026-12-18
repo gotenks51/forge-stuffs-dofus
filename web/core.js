@@ -47,13 +47,25 @@
   const pointsBase = R => R.base ? Object.fromEntries(CARACS.map(k => [k, Math.max(0, Math.floor(R.base[k] || 0))])) : autoBase(R);
   const parchoOf = (R, k) => R.parcho && R.parcho[k] != null ? Math.max(0, Math.min(M.PARCHO, Math.floor(R.parcho[k]))) : M.PARCHO;
   const pointsLeft = R => { const b = pointsBase(R); return totalPoints(R) - CARACS.reduce((s, k) => s + statCost(k, b[k]), 0); };
+  // copie rapide des totaux : objets de forme fixe (toutes les stats + _setbonus, _sets)
+  const CLONERS = new WeakMap();
+  function cloner(stats) {
+    let f = CLONERS.get(stats);
+    if (!f) {
+      const keys = [...new Set([...stats, 'pa', 'pm', 'po', ...CARACS, '_setbonus', '_sets'])];
+      try { f = new Function('b', 'return {' + keys.map(k => `${JSON.stringify(k)}: b[${JSON.stringify(k)}] || 0`).join(',') + '};'); }
+      catch (e) { f = b => { const o = {}; for (const k of keys) o[k] = b[k] || 0; return o; }; } // page qui interdit new Function
+      CLONERS.set(stats, f);
+    }
+    return f;
+  }
   function baseStats(stats, R) {
     const b = {};
     for (const k of stats) b[k] = 0;
     b.pa = R.level >= 100 ? 7 : 6; b.pm = 3;
     const P = pointsBase(R);
     for (const k of CARACS) b[k] = parchoOf(R, k) + P[k];
-    return b;
+    return cloner(stats)(b);
   }
   const itemVal = (e, roll) => roll === 'avg' ? Math.round((e[1] + e[2]) / 2) : e[2];
 
@@ -94,7 +106,8 @@
     }
     return true;
   }
-  const exoMask = it => !FORGE.has(it.slot) ? 0 : EXO.reduce((m, k, j) => m | (it.fx.some(e => e[0] === k) ? 0 : 1 << j), 0);
+  const exoMask = it => it._xm ?? (it._xm = exoMask0(it));
+  const exoMask0 = it => !FORGE.has(it.slot) ? 0 : EXO.reduce((m, k, j) => m | (it.fx.some(e => e[0] === k) ? 0 : 1 << j), 0);
   const condHasPaPm = n => !n ? false : (n[0] === 'and' || n[0] === 'or') ? n[1].some(condHasPaPm) : n[0] === 'PA' || n[0] === 'PM';
   // exos à essayer pour ce stuff
   function exoCandidates(items, R) {
@@ -106,8 +119,10 @@
   }
   const maximal = ok => ok.filter(x => !ok.some(y => y !== x && EXO.every(k => y[k] >= x[k])));
 
-  function totals(db, items, R, exo = NOEXO) {
-    const t = baseStats(db.stats, R);
+  // totaux en deux temps : somme base + objets + panoplies (rawTotals), puis exos et plafonds (finish)
+  function totals(db, items, R, exo = NOEXO) { return finish(rawTotals(db, items, R), R, exo); }
+  function rawTotals(db, items, R, base) {
+    const t = cloner(db.stats)(base || baseStats(db.stats, R));
     for (const it of items) for (const e of it.fx) t[e[0]] = (t[e[0]] || 0) + itemVal(e, R.roll);
     const counts = {};
     for (const it of items) if (it.set != null && db.sets[it.set]) counts[it.set] = (counts[it.set] || 0) + 1;
@@ -117,13 +132,31 @@
       if (b) for (const [code, v] of b) t[code] = (t[code] || 0) + v;
       setbonus += Math.max(0, c - 1);
     }
+    t._setbonus = setbonus; t._sets = counts;
+    return t;
+  }
+  // rawTotals(autres objets) + un objet : même résultat exact, sans tout resommer
+  function addItem(db, p, it, R) {
+    const t = cloner(db.stats)(p);
+    for (const e of it.fx) t[e[0]] = (t[e[0]] || 0) + itemVal(e, R.roll);
+    if (it.set != null && db.sets[it.set]) {
+      const st = it.set, c = p._sets[st] || 0, B = db.sets[st].b;
+      const old = B[String(c)], nw = B[String(c + 1)];
+      if (old) for (const [code, v] of old) t[code] -= v;
+      if (nw) for (const [code, v] of nw) t[code] = (t[code] || 0) + v;
+      if (c >= 1) t._setbonus += 1;
+      t._sets = Object.assign({}, p._sets); t._sets[st] = c + 1;
+    }
+    return t;
+  }
+  function finish(t, R, exo) {
     const over = {};
     for (const k of EXO) {
       t[k] = (t[k] || 0) + (exo[k] || 0);
       if (t[k] > CAP[k]) { over[k] = t[k] - CAP[k]; t[k] = CAP[k]; }
     }
     t._exo = exo; t._over = over;
-    t._level = R.level; t._hp = 50 + 5 * R.level + t.vit; t._setbonus = setbonus; t._sets = counts;
+    t._level = R.level; t._hp = 50 + 5 * R.level + t.vit;
     return t;
   }
 
@@ -372,7 +405,9 @@
 
   // Valeur à maximiser pour une requête. refs = {dmg, ehp} pour normaliser l'équilibre.
   function objective(sc, t, errs, R, refs) {
-    let pen = errs.length * 5 + Math.max(0, R.minpa - t.pa) * 3 + Math.max(0, R.minpm - t.pm) * 3 + Math.max(0, R.minpo - t.po) * 2;
+    // R._soft (interne à l'optimiseur du navigateur) : pénalités adoucies pour traverser les zones interdites
+    const ks = R._soft ?? 1;
+    let pen = ks * (errs.length * 5 + Math.max(0, R.minpa - t.pa) * 3 + Math.max(0, R.minpm - t.pm) * 3 + Math.max(0, R.minpo - t.po) * 2);
     if (R.mode === 'pvp' && R.goal === 'bal') pen += RES.reduce((s, k) => s + Math.max(0, -t[k]), 0) * 0.05;
     const n = refs || { dmg: 3000, ehp: 7000 };
     let v;
@@ -391,14 +426,15 @@
     ['weapon', 'weapon'], ['shield', 'shield'], ['pet', 'pet'], ['d1', 'dofus'], ['d2', 'dofus'], ['d3', 'dofus'], ['d4', 'dofus'], ['d5', 'dofus'], ['d6', 'dofus']];
 
   // évalue un stuff en choisissant les meilleurs exos ; exo = {pa,pm,po} retenus, carry = objet qui porte chacun
-  function evalStuff(db, its, R, refs) {
+  function evalStuff(db, its, R, refs, base, raw0) {
+    const raw = raw0 || rawTotals(db, its, R, base), cl = cloner(db.stats);
     // le score ne baisse jamais avec un exo de plus : on essaie d'abord les ensembles maximaux ;
     // les autres seulement si une condition d'objet (PA/PM) n'est pas remplie
     let best = null;
     const all = exoCandidates(its, R);
     const tryAll = list => {
       for (const exo of list) {
-        const t = totals(db, its, R, exo);
+        const t = finish(cl(raw), R, exo);
         const errs = errors(its, t, R);
         const sc = score(t, R);
         const obj = objective(sc, t, errs, R, refs);
@@ -413,13 +449,23 @@
     // un exo qui dépasse le plafond ne sert à rien : on le retire (totaux et score inchangés)
     if ((R.exos || 'auto') === 'auto' && EXO.some(k => best.exo[k] && best.t._over[k])) {
       const exo = Object.fromEntries(EXO.map(k => [k, best.exo[k] && !best.t._over[k] ? 1 : 0]));
-      best.exo = exo; best.t = totals(db, its, R, exo);
+      best.exo = exo; best.t = finish(cl(raw), R, exo);
     }
     best.carry = exoAssign(its, best.exo) || {};
     return best;
   }
   function makeEval(db, R, _unused, BY) {
-    return (eq, refs) => evalStuff(db, Object.values(eq).filter(Boolean).map(id => BY[id]), R, refs);
+    const base = baseStats(db.stats, R); // R ne change pas pendant une optimisation
+    const ev = (eq, refs) => evalStuff(db, Object.values(eq).filter(Boolean).map(id => BY[id]), R, refs, base);
+    // essais en série sur un emplacement : le reste du stuff n'est sommé qu'une fois
+    ev.slot = (eq, k, refs) => {
+      const others = [];
+      for (const key in eq) if (key !== k && eq[key]) others.push(BY[eq[key]]);
+      const part = rawTotals(db, others, R, base);
+      return id => id == null ? evalStuff(db, others, R, refs, base, part)
+        : evalStuff(db, [...others, BY[id]], R, refs, base, addItem(db, part, BY[id], R));
+    };
+    return ev;
   }
 
   function pool(db, R) {
@@ -443,10 +489,10 @@
       let moved = false;
       for (const [k] of SLOTKEYS) {
         let bid = eq[k];
+        const evK = ev.slot(eq, k, refs);
         for (const id of [null, ...P[k]]) {
           if (id === eq[k]) continue;
-          const e2 = { ...eq }; if (id == null) delete e2[k]; else e2[k] = id;
-          const o = ev(e2, refs).obj;
+          const o = evK(id).obj;
           if (o > best + 1e-9) { best = o; bid = id; }
         }
         if (bid !== eq[k]) { if (bid == null) delete eq[k]; else eq[k] = bid; moved = true; }
@@ -465,8 +511,17 @@
         const top = {};
         for (const [k] of SLOTKEYS) {
           const sc = [];
-          for (const id of P[k]) { if (id === eq[k]) continue; const e2 = { ...eq, [k]: id }; sc.push([ev(e2, refs).obj, id]); }
+          const evK = ev.slot(eq, k, refs);
+          for (const id of P[k]) { if (id === eq[k]) continue; sc.push([evK(id).obj, id]); }
           sc.sort((a, b) => b[0] - a[0]); top[k] = sc.slice(0, ctx.pairK).map(x => x[1]);
+          // + les meilleurs objets qui donnent des PA ou des PM : passer un palier demande souvent deux changements
+          for (const [stat, n] of [['pa', 3], ['pm', 2]]) {
+            let m = 0;
+            for (const [, id] of sc) {
+              if (m >= n) break;
+              if (ctx.BY[id].fx.some(e => e[0] === stat && e[2] > 0)) { m++; if (!top[k].includes(id)) top[k].push(id); }
+            }
+          }
         }
         if (tick) await tick();
         let bestE = null;
@@ -518,11 +573,12 @@
     const BY = opts.BY || Object.fromEntries(db.items.map(i => [i.id, i]));
     const gel = null;
     const P = pool(db, R);
-    const ctx = { ev: makeEval(db, R, gel, BY), P, setMoves: buildSetMoves(db, P), tick: opts.tick, pairK: opts.pairK ?? 6 };
+    const ctx = { BY, ev: makeEval(db, R, gel, BY), P, setMoves: buildSetMoves(db, P), tick: opts.tick, pairK: opts.pairK ?? 6 };
     const say = opts.progress || (() => { });
-    const starts = [{}, ...(opts.starts || [])];
-    const run = async (goal, refs, label) => {
-      const R2 = { ...R, goal };
+    const starts0All = [{}, ...(opts.starts || [])];
+    const run = async (goal, refs, label, extra = null, starts0 = null, nk = opts.kicks ?? 4) => {
+      const R2 = { ...R, goal, ...(extra || {}) };
+      const starts = starts0 || starts0All;
       const c2 = { ...ctx, ev: makeEval(db, R2, gel, BY) };
       let best = null;
       for (let i = 0; i < starts.length; i++) {
@@ -530,15 +586,19 @@
         const r = await localSearch(db, R2, starts[i], refs, c2);
         if (!best || r.obj > best.obj) best = r;
       }
-      // perturbations : on retire 3 objets au hasard et on reprend
+      // perturbations : on retire 3 à 9 objets au hasard et on reprend
       let seed = 7;
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      for (let k = 0; k < (opts.kicks ?? 4); k++) {
+      for (let k = 0; k < nk; k++) {
         say(`${label} (perturbation ${k + 1})`);
         const e = { ...best.eq };
         const keys = Object.keys(e);
-        for (let j = 0; j < 3 && keys.length; j++) delete e[keys.splice(Math.floor(rnd() * keys.length), 1)[0]];
-        const r = await localSearch(db, R2, e, refs, c2);
+        const nDrop = [3, 6, 9, 4, 8, 5][k % 6]; // perturbations de plus en plus fortes, en alternance
+        for (let j = 0; j < nDrop && keys.length; j++) delete e[keys.splice(Math.floor(rnd() * keys.length), 1)[0]];
+        // phase assouplie (pénalités / 10), puis retour à la vraie demande
+        const RS = { ...R2, _soft: 0.1 };
+        const soft = await localSearch(db, RS, e, refs, { ...c2, ev: makeEval(db, RS, null, BY), pairK: 0 });
+        const r = await localSearch(db, R2, soft.eq, refs, c2);
         if (r.obj > best.obj) best = r;
       }
       return best;
@@ -549,9 +609,22 @@
       const e = await run('ehp', { dmg: 3000, ehp: 7000 }, 'Survie max');
       const dv = ctx.ev(d.eq).sc.dmg, evv = ctx.ev(e.eq).sc.ehp;
       refs = { dmg: dv, ehp: evv };
-      starts.push(d.eq, e.eq);
+      starts0All.push(d.eq, e.eq);
     }
-    const res = await run(R.goal, refs, 'Objectif demandé');
+    let res = await run(R.goal, refs, 'Objectif demandé');
+    // paliers de PA/PM : depuis le meilleur stuff, on force 12 PA et/ou 6 PM (le saut demande souvent
+    // de changer plusieurs objets à la fois), puis on revient à la vraie demande
+    const cR = { ...R, goal: R.goal }, cEv = makeEval(db, cR, null, BY), cur = cEv(res.eq, refs);
+    const steps = [];
+    if (cur.t.pa < CAP.pa) steps.push({ minpa: CAP.pa });
+    if (cur.t.pm < CAP.pm) steps.push({ minpm: CAP.pm });
+    if (steps.length === 2) steps.push({ minpa: CAP.pa, minpm: CAP.pm });
+    for (const st of steps) {
+      say(`Essai ${st.minpa ? st.minpa + ' PA' : ''}${st.minpa && st.minpm ? ' et ' : ''}${st.minpm ? st.minpm + ' PM' : ''}`);
+      const a = await run(R.goal, refs, `Essai ${st.minpa ? st.minpa + ' PA' : ''}${st.minpm ? ' ' + st.minpm + ' PM' : ''}`, st, [res.eq], opts.tierKicks ?? 1);
+      const b = await localSearch(db, R, a.eq, refs, { ...ctx, ev: cEv });
+      if (b.obj > res.obj + 1e-9) res = b;
+    }
     const fin = makeEval(db, R, gel, BY)(res.eq, refs);
     return { eq: res.eq, refs, ev: fin };
   }
