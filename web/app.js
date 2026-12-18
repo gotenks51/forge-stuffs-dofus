@@ -7,7 +7,7 @@ const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase
 const tick = () => new Promise(r => setTimeout(r));
 
 const LABEL = { pa: 'PA', pm: 'PM', po: 'Portée', invo: 'Invocations', vit: 'Vitalité', sag: 'Sagesse', for: 'Force', int: 'Intelligence', cha: 'Chance', agi: 'Agilité', pui: 'Puissance', cri: '% Critique', do: 'Dommages', doT: 'Dom. Terre', doF: 'Dom. Feu', doE: 'Dom. Eau', doA: 'Dom. Air', doN: 'Dom. Neutre', doCri: 'Dom. critiques', doPou: 'Dom. poussée', soin: 'Soins', pp: 'Prospection', ini: 'Initiative', tac: 'Tacle', fui: 'Fuite', retPA: 'Retrait PA', retPM: 'Retrait PM', esqPA: 'Esquive PA', esqPM: 'Esquive PM', rT: '% Rés. Terre', rF: '% Rés. Feu', rE: '% Rés. Eau', rA: '% Rés. Air', rN: '% Rés. Neutre', fT: 'Rés. Terre', fF: 'Rés. Feu', fE: 'Rés. Eau', fA: 'Rés. Air', fN: 'Rés. Neutre', rPou: 'Rés. poussée', rCri: 'Rés. critiques', rDist: '% Rés. distance', rMel: '% Rés. mêlée', dDist: '% Dom. distance', dMel: '% Dom. mêlée', dArm: "% Dom. d'armes", dSort: '% Dom. sorts', puiPi: 'Puissance pièges', doPi: 'Dom. pièges', renv: 'Dom. renvoyés', pod: 'Pods' };
-let SI = { pa: 'pa', pm: 'pm', po: 'po', vit: 'pv', for: 'terre', int: 'feu', cha: 'eau', agi: 'air', pui: 'puissance', cri: 'critique', do: 'dommages', doT: 'terre', doF: 'feu', doE: 'eau', doA: 'air', doN: 'neutre', doCri: 'dommagesCritiques', doPou: 'dmgPoussee', rPou: 'resPoussee', rCri: 'resCrit', rT: 'resTerre', rF: 'resFeu', rE: 'resEau', rA: 'resAir', rN: 'resNeutre', fT: 'resTerre', fF: 'resFeu', fE: 'resEau', fA: 'resAir', fN: 'resNeutre', sag: 'sagesse', pp: 'pp', ini: 'initiative', tac: 'tacle', fui: 'fuite', retPA: 'retraitPA', retPM: 'retraitPM', esqPA: 'esquivePA', esqPM: 'esquivePM', invo: 'invocation', soin: 'soin' };
+let SI = { pa: 'pa', pm: 'pm', po: 'po', vit: 'pv', for: 'terre', int: 'feu', cha: 'eau', agi: 'air', pui: 'puissance', cri: 'critique', do: 'dommages', doT: 'terre', doF: 'feu', doE: 'eau', doA: 'air', doN: 'neutre', doCri: 'dommagesCritiques', doPou: 'dmgPoussee', rPou: 'resPoussee', rCri: 'resCrit', rT: 'resTerre', rF: 'resFeu', rE: 'resEau', rA: 'resAir', rN: 'resNeutre', fT: 'resTerre', fF: 'resFeu', fE: 'resEau', fA: 'resAir', fN: 'resNeutre', sag: 'sagesse', pp: 'pp', ini: 'initiative', tac: 'tacle', fui: 'fuite', retPA: 'retraitPA', retPM: 'retraitPM', esqPA: 'esquivePA', esqPM: 'esquivePM', invo: 'invocation', soin: 'soin', dArm: 'dmgArme', dSort: 'dmgSort', dMel: 'dmgMelee', dDist: 'dmgDistance', rMel: 'resMelee', rDist: 'resDistance', pod: 'pod', puiPi: 'puissancePiege', doPi: 'dmgPiege', renv: 'renvoi' };
 const si = k => SI[k] ? `<img class="si" src="img/stats/${SI[k]}.png" alt="">` : '';
 const SLOTS = [['hat', 'hat', 'Coiffe'], ['cape', 'cape', 'Cape'], ['amu', 'amu', 'Amulette'], ['belt', 'belt', 'Ceinture'], ['ring1', 'ring', 'Anneau 1'], ['ring2', 'ring', 'Anneau 2'], ['boots', 'boots', 'Bottes'], ['weapon', 'weapon', 'Arme'], ['shield', 'shield', 'Bouclier'], ['pet', 'pet', 'Familier / monture'], ['d1', 'dofus', 'Dofus 1'], ['d2', 'dofus', 'Dofus 2'], ['d3', 'dofus', 'Dofus 3'], ['d4', 'dofus', 'Dofus 4'], ['d5', 'dofus', 'Dofus 5'], ['d6', 'dofus', 'Dofus 6']];
 const SLOT = Object.fromEntries(SLOTS.map(s => [s[0], s]));
@@ -22,18 +22,21 @@ let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, exo: true, roll: 'max', rare: false, excluded: [] });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, exo: true, roll: 'max', rare: false, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0 });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
-const sig = R => JSON.stringify([R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.exo, R.roll, R.rare, R.excluded]);
+const sig = R => JSON.stringify([R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.exo, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0]);
 const refs = () => refsBySig[sig(S.req)];
 
-function icon(it, s = 44) {
-  if (it && it.ic != null) {
+let ROWS = 46;
+function icon(it, s = 44, cls = '') {
+  if (it && it.ic != null) { // positions en % : l'icône garde le bon cadrage quelle que soit sa taille
     const col = it.ic % 64, row = Math.floor(it.ic / 64);
-    return `<span class="ico" style="width:${s}px;height:${s}px;background-image:url(img/items.webp);background-size:${64 * s}px auto;background-position:-${col * s}px -${row * s}px"></span>`;
+    return `<span class="ico ${cls}" style="width:${s}px;height:${s}px;background-image:url(img/items.webp);background-size:6400% ${ROWS * 100}%;background-position:${col / 63 * 100}% ${ROWS > 1 ? row / (ROWS - 1) * 100 : 0}%"></span>`;
   }
   return `<span class="ico ph" style="width:${s}px;height:${s}px;display:grid;place-items:center;color:var(--mute);font-size:${s / 3}px">${it ? esc(it.n.slice(0, 2)) : ''}</span>`;
 }
+const GHOST_NAMES = { hat: 'Coiffe du Bouftou', cape: 'Cape du Tofu', amu: 'Amulette du Bouftou', belt: 'Ceinture du Bouftou', boots: 'Bottes du Bouftou', ring: 'Anneau Royal du Bouftou', weapon: 'Marteau du Bouftou', shield: 'Bouclier du Bouftou', pet: 'Bwak de Terre', dofus: 'Dofus Émeraude' };
+let GHOST = {};
 const items = (eq = S.eq) => Object.values(eq).filter(Boolean).map(id => BY[id]).filter(Boolean);
 function evaluate(eq, R = S.req) {
   const its = items(eq);
@@ -68,23 +71,35 @@ function reqLabel(R) {
 }
 
 // ---------- stuff ----------
-const LEFT = ['hat', 'amu', 'cape', 'belt', 'boots'], RIGHT = ['ring1', 'ring2', 'weapon', 'shield', 'pet'];
+const LEFT = ['amu', 'shield', 'ring1', 'belt', 'boots'], RIGHT = ['hat', 'weapon', 'ring2', 'cape', 'pet'];
 const CLS_COLOR = { 'Féca': '#d9a21f', 'Osamodas': '#299ac2', 'Enutrof': '#a66309', 'Sram': '#3f719e', 'Xélor': '#2a5a66', 'Ecaflip': '#e5531c', 'Eniripsa': '#c2457a', 'Iop': '#de3207', 'Crâ': '#c9670d', 'Sadida': '#6f8a03', 'Sacrieur': '#b3261e', 'Pandawa': '#751516', 'Roublard': '#4f5a3a', 'Zobal': '#c8262e', 'Steamer': '#8a6d38', 'Eliotrope': '#298ca9', 'Huppermage': '#3f8588', 'Ouginak': '#9c6413', 'Forgelance': '#3a6fb0', 'Bellaphone': '#7d3fa0' };
-const GROUPS = [
-  ['Principales', ['_hp', 'vit', 'pa', 'pm', 'po', 'ini', 'invo', 'pp']],
-  ['Caractéristiques', ['for', 'int', 'cha', 'agi', 'sag', 'pui']],
-  ['Dommages', ['do', 'doT', 'doF', 'doE', 'doA', 'doN', 'cri', 'doCri', 'doPou', 'soin', 'dSort', 'dArm', 'dMel', 'dDist', 'puiPi', 'doPi', 'renv']],
-  ['Combat', ['tac', 'fui', 'retPA', 'retPM', 'esqPA', 'esqPM', 'rPou', 'rCri', 'rMel', 'rDist', 'pod']],
-];
 LABEL._hp = 'Points de vie'; SI._hp = 'pv';
+// libellés courts des listes de stats (2 colonnes sur téléphone)
+const SHORT = { _hp: 'Vie', pp: 'Prospection', pa: 'PA', pm: 'PM', po: 'Portée', ini: 'Initiative', cri: 'Critique', invo: 'Invocations', soin: 'Soins',
+  fui: 'Fuite', tac: 'Tacle', esqPA: 'Esquive PA', retPA: 'Retrait PA', esqPM: 'Esquive PM', retPM: 'Retrait PM', pod: 'Pods', renv: 'Renvoi',
+  // boîte « Dommages »
+  doN: 'Neutre', doT: 'Terre', doF: 'Feu', doE: 'Eau', doA: 'Air', do: 'Dommages', doCri: 'Critiques', doPou: 'Poussée',
+  dArm: '% Armes', dSort: '% Sorts', dMel: '% Mêlée', dDist: '% Distance', puiPi: 'Puiss. piège', doPi: 'Pièges',
+  // boîte « Résistances »
+  fN: 'Neutre', fT: 'Terre', fF: 'Feu', fE: 'Eau', fA: 'Air', rN: '% Neutre', rT: '% Terre', rF: '% Feu', rE: '% Eau', rA: '% Air',
+  rCri: 'Critiques', rPou: 'Poussée', rMel: '% Mêlée', rDist: '% Distance', vit: 'Vitalité', sag: 'Sagesse', for: 'Force', int: 'Intelligence', cha: 'Chance', agi: 'Agilité', pui: 'Puissance' };
+// listes en paires [gauche, droite], comme dans le jeu
+const BOXES = {
+  sMain: [['_hp', 'ini'], ['pp', 'cri'], ['pa', 'invo'], ['pm', 'soin'], ['po', null]],
+  sCombat: [['fui', 'tac'], ['esqPA', 'retPA'], ['esqPM', 'retPM'], ['pod', 'renv']],
+  sDmg: [['doN', 'doCri'], ['doT', 'doPou'], ['doF', 'dArm'], ['doE', 'dSort'], ['doA', 'dMel'], ['do', 'dDist'], ['puiPi', 'doPi']],
+  sRes: [['fN', 'rN'], ['fT', 'rT'], ['fF', 'rF'], ['fE', 'rE'], ['fA', 'rA'], ['rCri', 'rPou'], ['rMel', 'rDist']],
+};
+const XO = { pa: 'xpa', pm: 'xpm', po: 'xpo' };
+const CAR_ROWS = [['vit', null], ['sag', null], ['for', 'terre'], ['int', 'feu'], ['cha', 'eau'], ['agi', 'air']];
 let openStat = null;
 
-function slotBtn(key, ev) {
-  const [, , label] = SLOT[key];
+function slotBtn(key, ev, area) {
+  const [, type, label] = SLOT[key];
   const it = BY[S.eq[key]];
   const bad = it && ((it.cond && !C.condOk(it.cond, ev.t)) || it.lvl > S.req.level);
-  return `<button class="slot ${bad ? 'bad' : ''}" data-slot="${key}" aria-pressed="${picking === key && sheetOpen()}" aria-label="${esc(label)}${it ? ' : ' + esc(it.n) : ' (vide)'}" title="${esc(it ? it.n : label)}">
-    ${it ? icon(it, 56) + `<span class="lv">${it.lvl}</span>` : `<span class="lb">${esc(label)}</span>`}</button>`;
+  return `<button class="slot ${bad ? 'bad' : ''}" style="grid-area:${area}" data-slot="${key}" aria-pressed="${picking === key && sheetOpen()}" aria-label="${esc(label)}${it ? ' : ' + esc(it.n) : ' (vide)'}" title="${esc(it ? it.n : label)}">
+    ${it ? icon(it, 56) + `<span class="lv">${it.lvl}</span>` : icon(GHOST[type], 56, 'ghost')}</button>`;
 }
 function breakdown(k, ev) {
   const R = S.req, rows = [], t = ev.t;
@@ -94,54 +109,82 @@ function breakdown(k, ev) {
   }
   if (k === 'pa') rows.push([`Base de la classe${R.level >= 100 ? ' (niveau 100+)' : ''}`, R.level >= 100 ? 7 : 6]);
   if (k === 'pm') rows.push(['Base de la classe', 3]);
-  if (['for', 'int', 'cha', 'agi', 'vit', 'sag'].includes(k)) rows.push(['Parchemins', C.M.PARCHO]);
-  const els = R.elements.length ? R.elements : ['Terre'];
-  const share = Math.floor(5 * (R.level - 1) / els.length);
-  for (const e of els) if (C.EL[e][0] === k) rows.push([`Points de caractéristique (${share} points)`, C.elemPoints(share)]);
-  for (const it of ev.its) for (const e of it.fx) if (e[0] === k) rows.push([it.n, e[2] === e[1] || S.req.roll !== 'avg' ? e[2] : Math.round((e[1] + e[2]) / 2)]);
+  if (C.CARACS.includes(k)) {
+    rows.push(['Parchemin', C.parchoOf(R, k)]);
+    const v = C.pointsBase(R)[k];
+    if (v) rows.push([`Points de caractéristique (${fmt(C.statCost(k, v))} points${R.base ? '' : ', répartition auto'})`, v]);
+  }
+  for (const it of ev.its) for (const e of it.fx) if (e[0] === k) rows.push([it.n, e[2] === e[1] || R.roll !== 'avg' ? e[2] : Math.round((e[1] + e[2]) / 2)]);
   for (const [sid, c] of Object.entries(t._sets)) for (const [code, v] of (DB.sets[sid].b[String(c)] || [])) if (code === k) rows.push([`Bonus ${DB.sets[sid].n} (${c} objets)`, v]);
-  if (k === 'pm' && S.req.exo && ev.its.some(i => i.id === GEL)) rows.push(['Exo PM du Gelano', 1]);
+  if (k === 'pm' && R.exo && ev.its.some(i => i.id === GEL)) rows.push(['Exo PM du Gelano', 1]);
+  if (XO[k] && R[XO[k]]) rows.push([`Exos ${k.toUpperCase()} (forgemagie, ajoutés à la main)`, R[XO[k]]]);
   return [rows, t[k]];
 }
+function srcHtml(k, ev) {
+  const [rows, tot] = breakdown(k, ev);
+  return `<div class="src"><div style="font-weight:900;color:var(--acc)"><span>${esc(LABEL[k] || k)}</span></div>${rows.length ? rows.map(([n, x]) => `<div><span>${esc(n)}</span><b class="${x < 0 ? 'neg' : ''}">${x > 0 ? '+' : ''}${fmt(x)}</b></div>`).join('') : '<div><span>Aucune source</span><b>0</b></div>'}<div class="tot"><span>Total</span><b>${fmt(tot)}</b></div></div>`;
+}
 function statRow(k, ev) {
+  if (!k) return '<span></span>';
   const v = k === '_hp' ? ev.t._hp : ev.t[k] || 0;
-  const open = openStat === k;
-  let html = `<button data-stat="${k}" aria-expanded="${open}" style="${v ? '' : 'color:var(--mute)'}">${si(k)}<span>${LABEL[k]}</span><b class="${v < 0 ? 'neg' : ''}">${fmt(v)}</b></button>`;
-  if (open) {
-    const [rows, tot] = breakdown(k, ev);
-    html += `<div class="src">${rows.length ? rows.map(([n, x]) => `<div><span>${esc(n)}</span><b class="${x < 0 ? 'neg' : ''}">${x > 0 ? '+' : ''}${fmt(x)}</b></div>`).join('') : '<div><span>Aucune source</span><b>0</b></div>'}<div class="tot"><span>Total</span><b>${fmt(tot)}</b></div></div>`;
-  }
-  return html;
+  const xo = XO[k] ? `<button class="xo ${S.req[XO[k]] ? 'on' : ''}" data-xo="${XO[k]}" aria-label="Exos ${k.toUpperCase()} ajoutés à la main : ${S.req[XO[k]] || 0}. Touche pour changer." title="Exos ${k.toUpperCase()} (forgemagie)">+${S.req[XO[k]] || 0}</button>` : '';
+  return `<div style="display:flex;align-items:center;gap:4px"><button class="sr ${v ? '' : 'zero'}" data-stat="${k}" aria-expanded="${openStat === k}" style="flex:1">
+    <b class="${v < 0 ? 'neg' : ''}">${fmt(v)}</b>${si(k) || '<span></span>'}<span>${esc(SHORT[k] || LABEL[k])}</span></button>${xo}</div>`;
+}
+function statList(pairs, ev) {
+  return pairs.map(([a, b]) => statRow(a, ev) + statRow(b, ev) + (openStat && [a, b].includes(openStat) ? srcHtml(openStat, ev) : '')).join('');
+}
+function renderCar(ev) {
+  const R = S.req, t = ev.t, P = C.pointsBase(R), left = C.pointsLeft(R);
+  const rows = CAR_ROWS.map(([k, ic]) => `<b>${fmt(t[k])}</b>${si(k)}<button class="nm" data-stat="${k}" aria-expanded="${openStat === k}">${esc(SHORT[k])}</button>
+    <span class="pw" title="${ic ? 'Stat + puissance : ce qui compte pour les dégâts' : ''}">${ic ? fmt(t[k] + t.pui) : ''}</span>
+    <input type="number" inputmode="numeric" min="0" max="999" data-base="${k}" value="${P[k]}" aria-label="${esc(SHORT[k])} : points investis (valeur obtenue)">
+    <input type="number" inputmode="numeric" min="0" max="100" data-parcho="${k}" value="${C.parchoOf(R, k)}" aria-label="${esc(SHORT[k])} : parchemin (0 à 100)">
+    ${openStat === k ? srcHtml(k, ev) : ''}`).join('');
+  $('car').innerHTML = `<span></span><span></span><span></span><span class="hd pw" title="Stat + puissance">+${si('pui')}</span><span class="hd">Base</span><span class="hd">Parcho</span>${rows}
+    <b>${fmt(t.pui)}</b>${si('pui')}<button class="nm" data-stat="pui" aria-expanded="${openStat === 'pui'}">Puissance</button>
+    <span class="left ${left < 0 ? 'over' : ''}" title="Points de caractéristique restants">${fmt(left)}</span>
+    <span class="pall"><button data-pall="0" aria-label="Tous les parchemins à 0">0</button><button data-pall="100" aria-label="Tous les parchemins à 100">100</button></span>
+    ${openStat === 'pui' ? srcHtml('pui', ev) : ''}`;
+  $('cmode').innerHTML = `<span>Points (${fmt(C.totalPoints(R))} au niveau ${R.level}) :</span>
+    <button class="chip" data-pmode="auto" aria-pressed="${!R.base}">Auto dans mes éléments</button>
+    <button class="chip" data-pmode="man" aria-pressed="${!!R.base}">À la main</button>
+    <span style="flex-basis:100%">${left < 0 ? `<b class="neg">${fmt(-left)} points de trop.</b> ` : left > 0 && R.base ? `${fmt(left)} points restent à placer. ` : ''}Force, Intelligence, Chance, Agilité : 1 point jusqu'à 100, puis 2, 3 et 4. Vitalité 1 pour 1, Sagesse 3 pour 1.</span>`;
+}
+function setTab(tab, scroll = true) {
+  for (const p of document.querySelectorAll('[data-panel]')) p.classList.toggle('on', p.dataset.panel === tab);
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false');
+  S.tab = tab;
+  if (scroll && matchMedia('(max-width:999px)').matches) scrollTo({ top: 0 });
+  else if (scroll) document.querySelector(`[data-panel=${tab}]`)?.scrollIntoView({ behavior: 'smooth' });
+  snapState();
 }
 function render() {
   const ev = evaluate(S.eq);
   const { t, sc, errs } = ev;
   const R = S.req, cname = CLS[R.cls] || 'Iop';
   $('inv').style.setProperty('--cls', CLS_COLOR[cname] || '#de3207');
-  $('colL').innerHTML = LEFT.map(k => slotBtn(k, ev)).join('');
-  $('colR').innerHTML = RIGHT.map(k => slotBtn(k, ev)).join('');
-  $('dofus').innerHTML = SLOTS.filter(s => s[1] === 'dofus').map(s => slotBtn(s[0], ev)).join('');
+  $('lvb').textContent = t._level;
   const els = R.elements.length ? R.elements : ['Terre'];
-  $('hero').innerHTML = `<div class="ped"><img src="img/classes/${+R.cls}.png" alt=""></div>
-    <div class="nm">${esc(cname)}</div><div class="lvl">Niveau ${t._level}</div>
-    <div class="els">${els.map(e => `<img src="img/stats/${ELS.find(x => x[0] === e)[1]}.png" alt="${e}" title="${e}">`).join('')}${+R.cells ? '<img src="img/stats/dmgPoussee.png" alt="Do pou" title="Dommages de poussée">' : ''}</div>
-    <div class="quick"><span>${si('vit')}<b>${fmt(t._hp)}</b></span><span>${si('pa')}<b>${t.pa}</b></span><span>${si('pm')}<b>${t.pm}</b></span><span>${si('po')}<b>${t.po}</b></span></div>`;
+  const dofus = SLOTS.filter(s => s[1] === 'dofus').map(s => s[0]);
+  $('doll').innerHTML = LEFT.map((k, i) => slotBtn(k, ev, `${i + 1}/1`)).join('') + RIGHT.map((k, i) => slotBtn(k, ev, `${i + 1}/5`)).join('')
+    + `<div class="hero"><div class="fig"><img src="img/classes/${+R.cls}.png" alt=""></div>
+      <div class="nm">${esc(cname)}</div>
+      <div class="els">${els.map(e => `<img src="img/stats/${ELS.find(x => x[0] === e)[1]}.png" alt="${e}" title="${e}">`).join('')}${+R.cells ? '<img src="img/stats/dmgPoussee.png" alt="Do pou" title="Dommages de poussée">' : ''}</div></div>`
+    + slotBtn(dofus[0], ev, '5/3') + dofus.slice(1).map((k, i) => slotBtn(k, ev, `6/${i + 1}`)).join('');
   const goalLab = (GOALS.find(g => g[0] === R.goal) || [])[1];
   $('big').innerHTML = `
     ${R.goal === 'bal' ? `<div class="hi"><span>Score équilibré</span><strong>${ev.known ? ev.obj.toFixed(3) : '—'}</strong></div>`
       : R.goal === 'sag' ? `<div class="hi"><span>${si('sag')}Sagesse</span><strong>${fmt(t.sag)}</strong></div>`
       : R.goal === 'pp' ? `<div class="hi"><span>${si('pp')}Prospection</span><strong>${fmt(t.pp)}</strong></div>`
-      : `<div class="hi"><span>Objectif</span><strong style="font-size:18px">${esc(goalLab)}</strong></div>`}
+      : `<div class="hi"><span>Objectif</span><strong style="font-size:17px">${esc(goalLab)}</strong></div>`}
     <div><span>${si('do')}Dégâts / tour</span><strong>${fmt(sc.dmg)}</strong></div>
     <div><span>${si('vit')}PV effectifs</span><strong>${fmt(sc.ehp)}</strong></div>`;
   const pe = sc.dmg ? sc.elem / sc.dmg * 100 : 0;
   $('split').innerHTML = `<div style="font-size:13px;color:var(--mute)">Dégâts estimés : élément ${fmt(sc.elem)} · poussée ${fmt(sc.push)}${ev.known ? '' : ' · lance une optimisation pour obtenir le score'}</div>
-    <div class="bar"><i style="width:${pe}%;background:var(--iop)"></i><i style="width:${100 - pe}%;background:var(--gold)"></i></div>`;
-  $('stats').innerHTML = GROUPS.map(([g, keys]) => `<div class="grp"><h3>${g}</h3><div class="st">${keys.map(k => statRow(k, ev)).join('')}</div></div>`).join('');
-  const RS = [['Terre', 'rT', 'fT', 'resTerre'], ['Feu', 'rF', 'fF', 'resFeu'], ['Eau', 'rE', 'fE', 'resEau'], ['Air', 'rA', 'fA', 'resAir'], ['Neutre', 'rN', 'fN', 'resNeutre']];
-  $('res').innerHTML = `<span></span>${RS.map(([n, , , ic]) => `<span class="h"><img src="img/stats/${ic}.png" alt="${n}" title="${n}"></span>`).join('')}
-    <span class="r">%</span>${RS.map(([, p]) => `<span class="c ${t[p] < 0 ? 'neg' : ''}">${t[p]} %</span>`).join('')}
-    <span class="r">Fixe</span>${RS.map(([, , f]) => `<span class="c ${t[f] < 0 ? 'neg' : ''}">${t[f]}</span>`).join('')}`;
+    <div class="bar"><i style="width:${pe}%;background:var(--acc)"></i><i style="width:${100 - pe}%;background:var(--gold)"></i></div>`;
+  for (const [id, pairs] of Object.entries(BOXES)) $(id).innerHTML = statList(pairs, ev);
+  renderCar(ev);
   const sets = Object.entries(t._sets).filter(([, c]) => c > 1);
   $('sets').innerHTML = sets.length ? sets.map(([s, c]) => {
     const b = DB.sets[s].b[String(c)] || [];
@@ -151,6 +194,8 @@ function render() {
   if (t.pa < R.minpa) extra.push(`PA ${t.pa} sous le minimum demandé (${R.minpa})`);
   if (t.pm < R.minpm) extra.push(`PM ${t.pm} sous le minimum demandé (${R.minpm})`);
   if (t.po < R.minpo) extra.push(`Portée ${t.po} sous le minimum demandé (${R.minpo})`);
+  const left = C.pointsLeft(R);
+  if (left < 0) extra.push(`${fmt(-left)} points de caractéristique dépensés en trop`);
   $('errs').innerHTML = [...errs, ...extra].map(e => `<li>${esc(e)}</li>`).join('');
   if (sheetOpen()) renderPicker(ev);
   renderCompare(ev);
@@ -233,8 +278,7 @@ async function runOpt(fromCurrent) {
   } catch (e) { setProg("L'optimisation a échoué : " + e.message); }
   busy = false;
   for (const b of ['opt', 'improve', 'ask']) $(b).disabled = false;
-  renderReq(); render();
-  $('inv').scrollIntoView({ behavior: 'smooth' });
+  renderReq(); render(); setTab('stuff');
 }
 
 // ---------- demandes à Claude ----------
@@ -269,7 +313,7 @@ async function askLocal() {
   } catch (e) { setProg('Le calcul exact a échoué : ' + e.message); }
   clearInterval(timer); busy = false;
   for (const b of ['opt', 'improve', 'ask']) $(b).disabled = false;
-  renderReq(); render(); $('inv').scrollIntoView({ behavior: 'smooth' });
+  renderReq(); render(); setTab('stuff');
 }
 async function ask() {
   if (local) return askLocal();
@@ -353,9 +397,13 @@ function renderPresets() {
 // ---------- événements ----------
 function bind() {
   document.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b || busy && !b.dataset.slot) return;
+    const b = e.target.closest('button'); if (!b || busy && !b.dataset.slot && !b.dataset.tab) return;
     const R = S.req, d = b.dataset;
-    if (d.cls) { R.cls = +d.cls; renderReq(); render(); }
+    if (d.tab) setTab(d.tab);
+    else if (d.xo) { R[d.xo] = ((R[d.xo] || 0) + 1) % 4; render(); }
+    else if (d.pall != null) { R.parcho = Object.fromEntries(C.CARACS.map(k => [k, +d.pall])); render(); setStatus(`Parchemins à ${d.pall}.`); }
+    else if (d.pmode) { R.base = d.pmode === 'man' ? C.autoBase(R) : null; render(); }
+    else if (d.cls) { R.cls = +d.cls; renderReq(); render(); }
     else if (d.mode) { R.mode = d.mode; renderReq(); render(); }
     else if (d.el) { const i = R.elements.indexOf(d.el); if (i >= 0 && R.elements.length > 1) R.elements.splice(i, 1); else if (i < 0) R.elements.push(d.el); renderReq(); render(); }
     else if (d.push != null) { R.cells = +d.push; renderReq(); render(); }
@@ -371,16 +419,16 @@ function bind() {
       const p = PRESETS[+d.pre]; push();
       S.req = Object.assign(defReq(), { cls: 8, level: p.level, elements: [p.element], cells: p.profile === 'dopou' ? 8 : 4, minpa: p.a, minpm: p.b, excluded: S.req.excluded });
       S.eq = toEq(p.items); S.name = `Iop ${p.element} ${p.profile} ${p.pa}/${p.pm}`;
-      renderReq(); render(); setStatus('Stuff précalculé chargé.'); $('inv').scrollIntoView({ behavior: 'smooth' });
+      renderReq(); render(); setStatus('Stuff précalculé chargé.'); setTab('stuff');
     }
     else if (d.sol) {
       const s = solutions[d.sol], q = demandes.find(x => x.key === d.sol); if (!s || !q) return;
       push(); S.req = Object.assign(defReq(), q.req); S.eq = toEq(s.items); S.name = q.label + ' (exact)';
       if (s.refs) refsBySig[sig(S.req)] = s.refs;
-      renderReq(); render(); setStatus('Résultat exact chargé.'); $('inv').scrollIntoView({ behavior: 'smooth' });
+      renderReq(); render(); setStatus('Résultat exact chargé.'); setTab('stuff');
     }
     else if (d.delreq) { shared?.collection('demandes').doc(d.delreq).delete().catch(() => { }); }
-    else if (d.load) { const s = saved.find(x => x.key === d.load); if (s) { push(); S.eq = { ...s.eq }; if (s.req) S.req = Object.assign(defReq(), s.req); S.name = s.name; renderReq(); render(); } }
+    else if (d.load) { const s = saved.find(x => x.key === d.load); if (s) { push(); S.eq = { ...s.eq }; if (s.req) S.req = Object.assign(defReq(), s.req); S.name = s.name; renderReq(); render(); setTab('stuff'); } }
     else if (d.del) delBuild(d.del);
   });
   $('lvl').onchange = () => { S.req.level = Math.max(1, Math.min(200, +$('lvl').value || 150)); renderReq(); render(); };
@@ -401,6 +449,11 @@ function bind() {
   $('save').onclick = saveBuild;
   $('copy').onclick = async () => { const c = JSON.stringify({ v: 2, n: S.name, req: S.req, eq: S.eq }); $('code').value = c; try { await navigator.clipboard.writeText(c); setStatus('Code copié.'); } catch (e) { setStatus('Copie refusée : le code est dans la zone « Importer ».'); $('code').closest('details').open = true; } };
   $('import').onclick = () => { try { const o = JSON.parse($('code').value); push(); if (o.req) S.req = Object.assign(defReq(), o.req); if (o.eq) S.eq = o.eq; if (o.n) S.name = o.n; renderReq(); render(); setStatus('Stuff importé.'); } catch (e) { setStatus("Ce code n'est pas valide."); } };
+  document.addEventListener('change', e => { // colonnes Base et Parcho
+    const el = e.target, R = S.req;
+    if (el.dataset.parcho) { R.parcho = R.parcho || Object.fromEntries(C.CARACS.map(k => [k, C.parchoOf(R, k)])); R.parcho[el.dataset.parcho] = Math.max(0, Math.min(100, Math.floor(+el.value || 0))); render(); }
+    else if (el.dataset.base) { R.base = R.base || C.autoBase(R); R.base[el.dataset.base] = Math.max(0, Math.floor(+el.value || 0)); render(); }
+  });
   $('q').oninput = () => render();
   $('sort').onchange = () => render();
   $('bname').oninput = () => { S.name = $('bname').value; snapState(); };
@@ -425,13 +478,15 @@ async function start(data) {
     PRESETS = P.presets;
   } catch (e) { setProg("La base n'a pas pu être chargée. Recharge la page."); return; }
   BY = Object.fromEntries(DB.items.map(i => [i.id, i]));
+  ROWS = Math.floor(Math.max(...DB.items.map(i => i.ic ?? 0)) / 64) + 1;
+  for (const [slot, n] of Object.entries(GHOST_NAMES)) GHOST[slot] = DB.items.find(i => i.n === n && i.ic != null) || DB.items.find(i => i.slot === slot && i.ic != null);
   GEL = DB.items.find(i => i.n === 'Gelano').id;
   CLS = Object.fromEntries(DB.classes.map(c => [c.id, c.n]));
   if (!(data && data.S)) {
     const rec = PRESETS.find(p => p.recommended && p.element === 'Terre' && p.profile === 'hybride' && p.mode === 'bal');
     if (rec) { S.eq = toEq(rec.items); S.name = 'Iop Terre 155 (précalculé)'; S.req.level = rec.level; S.req.minpa = rec.a; S.req.minpm = rec.b; }
   }
-  renderReq(); bind(); renderPresets(); render();
+  renderReq(); bind(); renderPresets(); render(); setTab(S.tab || 'req', false);
   setProg('Prêt. Remplis ta demande puis lance « Optimiser maintenant ».');
   setStatus('Touche un emplacement pour voir les objets classés pour ta demande.');
   try { local = !!(await Promise.race([fetch('api/health').then(r => r.ok && r.json()), new Promise(r => setTimeout(() => r(null), 3000))]))?.exact; } catch (e) { local = false; }

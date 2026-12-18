@@ -7,7 +7,7 @@ Formules identiques à site/core.js. Étapes : dégâts max et survie max (réf�
 l'objectif demandé, résolu exactement par CP-SAT sur une linéarisation recentrée deux fois,
 puis affiné sur le score réel par recherche locale.
 """
-import json, os, sys, time
+import json, math, os, sys, time
 from ortools.sat.python import cp_model
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -42,20 +42,45 @@ def els(R):
     return R['elements'] or ['Terre']
 
 
-def base(R):
-    b = {k: 0 for k in DB['stats']}
-    b['pa'] = 7 if R['level'] >= 100 else 6
-    b['pm'] = 3
-    for k in ('for', 'int', 'cha', 'agi', 'vit', 'sag'):
-        b[k] = M['PARCHO']
+CARACS = ('vit', 'sag', 'for', 'int', 'cha', 'agi')
+
+
+def auto_base(R):
+    b = {k: 0 for k in CARACS}
     share = 5 * (R['level'] - 1) // len(els(R))
     for e in els(R):
         b[EL[e][0]] += elem_points(share)
     return b
 
 
+def points_base(R):
+    # valeurs obtenues avec les points de caractéristique : répartition manuelle (R['base']) ou auto
+    if R.get('base'):
+        return {k: max(0, int(R['base'].get(k) or 0)) for k in CARACS}
+    return auto_base(R)
+
+
+def parcho_of(R, k):
+    p = R.get('parcho') or {}
+    return M['PARCHO'] if p.get(k) is None else max(0, min(M['PARCHO'], int(p[k])))
+
+
+def base(R):
+    b = {k: 0 for k in DB['stats']}
+    b['pa'] = 7 if R['level'] >= 100 else 6
+    b['pm'] = 3
+    P = points_base(R)
+    for k in CARACS:
+        b[k] = parcho_of(R, k) + P[k]
+    b['pa'] += int(R.get('xpa') or 0)
+    b['pm'] += int(R.get('xpm') or 0)
+    b['po'] = b.get('po', 0) + int(R.get('xpo') or 0)
+    return b
+
+
 def ival(e, roll):
-    return round((e[1] + e[2]) / 2) if roll == 'avg' else e[2]
+    # comme Math.round en JS : 0,5 arrondi vers le haut (round() de Python arrondit au pair)
+    return math.floor((e[1] + e[2]) / 2 + 0.5) if roll == 'avg' else e[2]
 
 
 def totals(ids, R):

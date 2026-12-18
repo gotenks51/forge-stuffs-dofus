@@ -21,15 +21,39 @@
   }
 
   // Requête : { level, elements:[...], cells, mode:'pvp'|'pvm', goal:'bal'|'dmg'|'ehp'|'sag'|'pp',
-  //             w, minpa, minpm, minpo, exo, roll, rare, excluded:[ids] }
+  //             w, minpa, minpm, minpo, exo, roll, rare, excluded:[ids],
+  //             parcho:{stat:0..100} (100 par défaut), base:{stat:valeur} ou null (= répartition auto),
+  //             xpa, xpm, xpo : exos ajoutés à la main }
+  const CARACS = ['vit', 'sag', 'for', 'int', 'cha', 'agi'];
+  const totalPoints = R => 5 * (R.level - 1);
+  function statCost(k, v) { // points de caractéristique pour obtenir v dans la stat
+    v = Math.max(0, Math.floor(v || 0));
+    if (k === 'vit') return v;
+    if (k === 'sag') return 3 * v;
+    let c = 0;
+    for (const [width, cost] of [[100, 1], [100, 2], [100, 3], [1e9, 4]]) {
+      const u = Math.min(width, v); c += u * cost; v -= u;
+      if (!v) break;
+    }
+    return c;
+  }
+  function autoBase(R) {
+    const b = { vit: 0, sag: 0, for: 0, int: 0, cha: 0, agi: 0 };
+    const els = R.elements.length ? R.elements : ['Terre'];
+    const share = Math.floor(totalPoints(R) / els.length);
+    for (const e of els) b[EL[e][0]] += elemPoints(share);
+    return b;
+  }
+  const pointsBase = R => R.base ? Object.fromEntries(CARACS.map(k => [k, Math.max(0, Math.floor(R.base[k] || 0))])) : autoBase(R);
+  const parchoOf = (R, k) => R.parcho && R.parcho[k] != null ? Math.max(0, Math.min(M.PARCHO, Math.floor(R.parcho[k]))) : M.PARCHO;
+  const pointsLeft = R => { const b = pointsBase(R); return totalPoints(R) - CARACS.reduce((s, k) => s + statCost(k, b[k]), 0); };
   function baseStats(stats, R) {
     const b = {};
     for (const k of stats) b[k] = 0;
     b.pa = R.level >= 100 ? 7 : 6; b.pm = 3;
-    for (const k of ['for', 'int', 'cha', 'agi', 'vit', 'sag']) b[k] = M.PARCHO;
-    const els = R.elements.length ? R.elements : ['Terre'];
-    const pts = 5 * (R.level - 1), share = Math.floor(pts / els.length);
-    for (const e of els) b[EL[e][0]] += elemPoints(share);
+    const P = pointsBase(R);
+    for (const k of CARACS) b[k] = parchoOf(R, k) + P[k];
+    b.pa += R.xpa || 0; b.pm += R.xpm || 0; b.po = (b.po || 0) + (R.xpo || 0);
     return b;
   }
   const itemVal = (e, roll) => roll === 'avg' ? Math.round((e[1] + e[2]) / 2) : e[2];
@@ -271,6 +295,6 @@
     return { eq: res.eq, refs, ev: fin };
   }
 
-  root.Core = { M, EL, LIMIT, SLOTKEYS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, optimize, pool, usable, makeEval };
+  root.Core = { M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

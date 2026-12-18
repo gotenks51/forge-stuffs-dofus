@@ -19,9 +19,10 @@ le détail de chaque stat, une estimation des dégâts de chaque sort, les parch
 server.py            serveur local (Python, bibliothèque standard + OR-Tools) : sert web/ et POST /api/solve
 lancer.bat           double-clic sous Windows : installe si besoin et lance le serveur
 solver/reqsolve.py   solveur EXACT (CP-SAT) d'une demande, toute classe/tout niveau ; formules = web/core.js
-web/index.html       le site (mobile d'abord) : formulaire de demande, inventaire façon Dofus (personnage au
-                     centre, 5 emplacements de chaque côté, 6 Dofus en bas), volet de choix d'objets,
-                     caractéristiques groupées avec le détail de chaque stat (touche une stat), comparaison
+web/index.html       le site (mobile d'abord, thème sombre inspiré de DofusBook) : 4 onglets en bas sur téléphone
+                     (Demande, Stuff, Stats, Mes stuffs), tout visible sur PC. Inventaire : grille 5 colonnes,
+                     emplacements gauche/droite, personnage au centre, 6 Dofus en bas, emplacements vides grisés.
+                     Stats en listes à 2 colonnes (touche une stat = détail), tableau Base/Parcho modifiable
 web/core.js          moteur JS : totaux, conditions, score, optimiseur local (recherche locale + panoplies)
 web/app.js           interface ; détecte /api/health pour activer le bouton « Calcul exact »
 web/db.json          base : 3 815 équipements, 534 panoplies, 20 classes (champ ic = icône dans img/items.webp)
@@ -40,6 +41,10 @@ Vérifications déjà faites :
 - L'optimiseur du navigateur atteint environ 99,7 % de l'optimum exact (test Iop Terre 155).
 - Bout en bout : `python server.py`, bouton « Calcul exact » → optimum prouvé en environ 30 s.
 - Détail des stats : pour les 42 stats affichées, la somme des sources égale le total.
+- `node tests/parity.js` : 444 cas (presets + demandes aléatoires avec parchemins, points manuels, exos,
+  jets moyens) identiques en JS et en Python, et chacun des 3 815 objets ajouté seul change les totaux
+  exactement de ses valeurs (jets parfaits et moyens). Corrigé au passage : Python arrondissait les jets
+  moyens .5 au pair (round), JS vers le haut ; Python utilise maintenant floor(x + 0,5).
 
 ## 3. Règles du jeu déjà appliquées (à garder)
 
@@ -89,6 +94,10 @@ Ce modèle est **générique** : il ne connaît pas les sorts des classes. C'est
 - Le PC de l'utilisateur a un accès Internet normal : pas besoin de contourner quoi que ce soit.
 
 ### T2. Tout voir, tout exact (priorité de l'utilisateur)
+Déjà fait : parchemins réglables par stat (`R.parcho`), répartition auto ou à la main (`R.base` = valeurs
+obtenues avec les points, coût par paliers, points restants affichés), exos PA/PM/PO ajoutés à la main
+(`R.xpa/xpm/xpo`, comptés dans les totaux et les conditions, pas encore choisis par l'optimiseur),
+toutes les stats secondaires affichées, test par objet. Reste : jets réglables objet par objet.
 - **Parchemins réglables** par stat (Force, Intelligence, Chance, Agilité, Vitalité, Sagesse : 0 à 100,
   100 par défaut) et **répartition des points** de caractéristique : automatique (dans les éléments
   choisis) ou manuelle, avec les paliers.

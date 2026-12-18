@@ -2,162 +2,250 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Dofus Stuff</title>
-<meta name="claude:search" content="Dofus Stuff : éditeur et optimiseur de stuffs Dofus 3.8, dans l'esprit de DofusBook, pour toutes les classes et tous les niveaux. On remplit une demande (classe, niveau, PvP ou PvM, objectif, éléments, dommages de poussée) et l'outil calcule la meilleure panoplie, avec les icônes des objets, les totaux, les panoplies et les conditions. Stuffs enregistrables, comparables, et calcul exact demandé à Claude.">
+<meta name="claude:search" content="Dofus Stuff : éditeur et optimiseur de stuffs Dofus 3.8, dans l'esprit de DofusBook, pour toutes les classes et tous les niveaux. On remplit une demande (classe, niveau, PvP ou PvM, objectif, éléments, dommages de poussée) et l'outil calcule la meilleure panoplie, avec les icônes des objets, les totaux, les parchemins, la répartition des points, les panoplies et les conditions.">
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1f3b2d">
+<meta name="theme-color" content="#26221f">
 <meta name="apple-mobile-web-app-title" content="Dofus Stuff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bree+Serif&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4ecda,#14201a);--panel:light-dark(#fffaf0,#1c2b23);--well:light-dark(#efe5cf,#15231c);--ink:light-dark(#22201b,#efe8d6);--mute:light-dark(#6b6354,#a9b2a5);--line:light-dark(#e0d4b8,#2f4237);--forest:#1f3b2d;--forest2:#2c5440;--iop:#e2552d;--iop-ink:light-dark(#b23a17,#ff8a63);--gold:light-dark(#b9861e,#e5b851);--ok:light-dark(#2d7a3e,#7fd18f);--bad:light-dark(#b3261e,#ff8a80)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--bg:#26221f;--panel:#35302b;--well:#2b2723;--slot:#3f3832;--line:#4d453d;--ink:#efe7da;--mute:#a79d90;--acc:#9ccf4f;--acc-ink:#1c2a0c;--gold:#e5b851;--ok:#9ccf4f;--bad:#ff7b6b;--cls:#de3207}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Bree Serif",Georgia,serif;font-weight:400;line-height:1.1;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:900;line-height:1.15;margin:0}
 button,select,input{font:inherit;color:inherit}
-button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 12px;min-height:44px}
+button{cursor:pointer;border:1px solid var(--line);background:var(--slot);border-radius:10px;padding:8px 12px;min-height:44px}
 button:disabled{opacity:.5;cursor:default}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--iop);outline-offset:2px}
-input,select{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:44px;font-size:16px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select{background:var(--well);border:2px solid var(--line);border-radius:10px;padding:8px 10px;min-height:44px;font-size:16px}
 img{display:block}
 .scroll{overflow-x:auto}
-.ico{flex:none;display:inline-block;background-repeat:no-repeat;border-radius:8px;background-color:var(--well)}
-.si{width:18px;height:18px;flex:none;display:inline-block;vertical-align:-4px}
+.ico{flex:none;display:inline-block;background-repeat:no-repeat;border-radius:6px}
+.si{width:20px;height:20px;flex:none;display:inline-block;object-fit:contain}
+.neg{color:var(--bad)}.up{color:var(--ok)}.down{color:var(--bad)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* en-tête et mise en page */
+.top{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;max-width:1300px;margin:0 auto}
+.top img{width:40px;height:40px;border-radius:10px}
+.top h1{font-size:22px}
+.top p{margin:0;font-size:12.5px;color:var(--mute);line-height:1.2}
+.app{max-width:1300px;margin:0 auto;padding:0 12px 24px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.box{background:var(--panel);border-radius:18px;padding:16px}
+@media(max-width:420px){.box{padding:14px 12px}.app{padding:0 10px 24px}}
+.box+.box{margin-top:12px}
+.box h2{font-size:20px;margin-bottom:12px}
+.box h3{font-size:15px;color:var(--acc);margin:0 0 8px}
+.tabs{display:none}
+@media(max-width:999px){
+  body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  [data-panel]:not(.on){display:none}
+  .tabs{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:40;background:#1d1a17f2;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  .tabs button{background:none;border:0;border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;min-height:56px;font-size:12.5px;font-weight:800;color:var(--mute);position:relative}
+  .tabs button svg{width:26px;height:26px}
+  .tabs button[aria-current=page]{color:var(--acc)}
+  .tabs button[aria-current=page]::before{content:"";position:absolute;top:-7px;left:18%;right:18%;height:3px;border-radius:3px;background:var(--acc)}
+}
+@media(min-width:1000px){
+  .app{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"req stats" "stuff stats" "mine mine";align-items:start}
+  [data-panel=req]{grid-area:req}[data-panel=stuff]{grid-area:stuff}[data-panel=stats]{grid-area:stats}[data-panel=mine]{grid-area:mine}
+}
+
+/* demande */
+.req{display:grid;gap:14px}
+.lab{font-size:13px;color:var(--mute);margin-bottom:6px;display:block;font-weight:800}
+.classes{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.cls{scroll-snap-align:start;flex:none;width:78px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:12px;background:var(--well);border:2px solid var(--line);font-size:12.5px}
+.cls img{width:40px;height:40px}
+.cls[aria-pressed=true]{border-color:var(--acc);background:#3d4a2b;font-weight:900}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:var(--well);border:2px solid var(--line);padding:6px 14px}
+.chip img{width:22px;height:22px}
+.chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:900}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.lvl{display:flex;gap:10px;align-items:center}
+.lvl input[type=range]{flex:1;accent-color:var(--acc);min-height:auto;border:0;background:none}
+.lvl input[type=number]{width:86px;text-align:center;font-weight:900}
+summary{cursor:pointer;font-weight:900;min-height:44px;display:flex;align-items:center}
+.adv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px}
+.adv label{font-size:13px;color:var(--mute);display:flex;flex-direction:column;gap:4px;font-weight:800}
+.adv .tick{flex-direction:row;align-items:center;gap:8px;color:var(--ink)}
+.adv .tick input{min-height:auto;width:20px;height:20px;accent-color:var(--acc)}
+.go{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.main{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:900;font-size:17px;padding:10px 20px}
+.go .alt{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:900}
+#prog{color:var(--mute);font-size:14px;margin:0;min-height:21px}
+.excl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.excl button{min-height:34px;padding:2px 10px;font-size:13px}
+
+/* inventaire */
+.ihead{display:flex;gap:10px;margin-bottom:14px}
+.ihead input{flex:1;background:transparent;font-size:18px;font-weight:800}
+.ihead .lvb{flex:none;width:76px;display:grid;place-items:center;border:2px solid var(--line);border-radius:10px;font-size:18px;font-weight:900}
+.doll{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;max-width:520px;margin:0 auto}
+.slot{position:relative;width:100%;aspect-ratio:1;padding:0;display:grid;place-items:center;background:var(--slot);border:2px solid #2a2622;border-radius:8px;min-height:auto;box-shadow:inset 0 0 0 2px #ffffff0a,inset 0 -10px 18px #0000002a}
+.slot:hover{border-color:#6b6157}
+.slot[aria-pressed=true]{border-color:var(--acc)}
+.slot.bad{border-color:var(--bad)}
+.slot .ico{width:82%!important;height:82%!important;background-size:6400% auto!important}
+.slot .ghost{filter:grayscale(1) brightness(1.25);opacity:.32}
+.slot .lv{position:absolute;right:3px;bottom:2px;font-size:10.5px;font-weight:900;color:var(--ink);background:#1d1a17cc;border-radius:5px;padding:0 4px}
+.hero{grid-column:2/5;grid-row:1/5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;position:relative}
+.hero .fig{position:relative;width:min(170px,92%);aspect-ratio:1;display:grid;place-items:center}
+.hero .fig::before{content:"";position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--cls) 45%,transparent) 0%,transparent 68%)}
+.hero .fig::after{content:"";position:absolute;bottom:2%;left:18%;right:18%;height:12%;border-radius:50%;background:radial-gradient(ellipse,#0007,transparent 70%)}
+.hero .fig img{position:relative;width:72%;height:72%;object-fit:contain;filter:drop-shadow(0 6px 10px #000a)}
+.hero .nm{font-size:20px;font-weight:900;line-height:1}
+.hero .els{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.hero .els img{width:22px;height:22px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+#status{color:var(--mute);font-size:14px;margin:10px 0 0}
+
+/* caractéristiques */
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.big div{background:var(--well);border-radius:12px;padding:10px}
+.big span{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--mute);font-weight:800}
+.big span .si{width:18px;height:18px}
+.big strong{font-size:clamp(19px,2.4vw,26px);font-weight:900;line-height:1.15;white-space:nowrap}
+.big .hi strong{color:var(--acc)}
+.bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;display:flex;margin:4px 0 2px}
+.bar i{display:block;height:100%}
+.errs{color:var(--bad);font-size:14px;margin:8px 0 0;padding-left:18px}
+.hint{font-size:13px;color:var(--mute);margin:0 0 8px}
+.sl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.sr{display:grid;grid-template-columns:2.6em 20px minmax(0,1fr);align-items:center;gap:5px;width:100%;border:0;background:none;border-radius:8px;padding:4px 2px;min-height:40px;text-align:left}
+.sr b{text-align:right;font-size:16.5px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.sr span{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr.zero{color:var(--mute)}
+.sr[aria-expanded=true]{background:var(--well)}
+.xo{flex:none;width:34px;min-height:30px;padding:0;font-size:12.5px;font-weight:900;border-radius:7px;background:var(--slot)}
+.xo.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.src{grid-column:1/-1;background:var(--well);border-radius:10px;padding:8px 12px;margin:2px 0 8px;font-size:13.5px}
+.src div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.src .tot{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;font-weight:900}
+.car{display:grid;grid-template-columns:2.6em 20px minmax(0,1fr) 2.8em 58px 58px;gap:6px 5px;align-items:center}
+.car .hd{font-weight:900;color:var(--acc);text-align:center;font-size:14px}
+.car .hd.pw{display:flex;justify-content:center;align-items:center;gap:2px}
+.car .hd.pw .si{width:18px;height:18px}
+.car b{text-align:right;font-size:16.5px;font-weight:900;font-variant-numeric:tabular-nums}
+.car .nm{font-size:14.5px;background:none;border:0;padding:0;min-height:36px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.car .pw{text-align:center;font-size:14.5px;font-weight:900;font-variant-numeric:tabular-nums}
+.car input{width:100%;min-height:40px;padding:2px;text-align:center;font-weight:900;font-size:16px;border-radius:8px}
+.car .left{grid-column:4/6;text-align:center;font-size:20px;font-weight:900;color:var(--acc)}
+.car .left.over{color:var(--bad)}
+.car .pall{display:flex;gap:4px}
+.car .pall button{flex:1;min-height:36px;padding:0;font-weight:900;font-size:14px}
+.car .src{grid-column:1/-1}
+.mode{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--mute)}
+.mode .chip{padding:4px 12px;min-height:38px;font-size:14px}
+.sets{font-size:14px;margin:0;padding-left:18px}
+
+/* volet de choix */
+#sheet{position:fixed;inset:0;z-index:50;display:none}
+#sheet.open{display:block}
+#sheet .dim{position:absolute;inset:0;background:#000a}
+#sheet .pane{position:absolute;left:0;right:0;bottom:0;max-height:88vh;display:flex;flex-direction:column;background:var(--panel);border-radius:18px 18px 0 0;padding:14px 14px 0;max-width:900px;margin:0 auto;box-shadow:0 -8px 30px #0008}
+@media(min-width:1000px){#sheet .pane{top:0;bottom:0;left:auto;right:0;max-height:none;width:520px;border-radius:0;margin:0}}
+.ph{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.ph h2{font-size:20px;flex:1;margin:0}
+.ph .x{width:44px;padding:0;font-size:20px}
+.pick-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+#cur{display:flex;gap:10px;align-items:center;background:var(--well);border-radius:12px;padding:8px;margin-bottom:10px;font-size:14px}
+#plist{display:flex;flex-direction:column;gap:8px;overflow:auto;padding:0 2px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+.it{flex:none;display:flex;flex-direction:column;border:2px solid var(--line);border-radius:12px;padding:8px;background:var(--well)}
+.it.cur{border-color:var(--acc)}
+.it .eqb{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;border:0;background:none;padding:0;text-align:left;min-height:48px;width:100%;border-radius:8px}
+.it .ico{background-color:var(--slot)}
+.it .nm{font-weight:900;font-size:15px;line-height:1.2}
+.it .meta{font-size:12px;color:var(--mute)}
+.it .dl{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;font-weight:900}
+.it .fx{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12.5px;margin-top:6px}
+.it .fx span{display:inline-flex;align-items:center;gap:3px}
+.it .fx .si{width:16px;height:16px}
+.it .warn{font-size:12px;color:var(--bad)}
+.it .tools{display:flex;gap:6px;margin-top:6px}
+.it .tools button{min-height:36px;padding:2px 10px;font-size:13px}
+
+/* mes stuffs */
+.mine{display:grid;gap:12px}
+.mine .box+.box{margin-top:0}
+.reqs{display:grid;gap:8px}
+.rq{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--well)}
+.rq img{width:36px;height:36px}
+.rq .what{flex:1 1 200px}
+.rq .st{font-size:13px;font-weight:900;border-radius:999px;padding:2px 10px;background:var(--line)}
+.rq .st.ok{background:var(--acc);color:var(--acc-ink)}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}
+.pre{border:2px solid var(--line);border-radius:14px;padding:12px;background:var(--well);text-align:left;display:flex;flex-direction:column;gap:6px;width:100%}
+.pre h3{font-size:17px;color:var(--ink)}
+.pre .icons{display:flex;flex-wrap:wrap;gap:3px}
+.pre .ico{background-color:var(--slot)}
+.pre .tag{font-size:12px;font-weight:900;background:var(--line);border-radius:999px;padding:2px 9px;align-self:flex-start}
+.pre .tag.rec{background:var(--acc);color:var(--acc-ink)}
+.pre .nums{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font-weight:900;vertical-align:bottom}
+.best{color:var(--acc);font-weight:900}
+details p,details li{color:var(--mute)}
+#code{width:100%;min-height:80px;font:13px/1.4 ui-monospace,monospace;border-radius:10px;border:2px solid var(--line);background:var(--well);padding:8px;color:var(--ink)}
 </style>
 </head>
 <body>
-<style>
-header{background:var(--forest);color:#f4ecda;padding:20px 16px 0}
-header .in{max-width:1300px;margin:0 auto}
-header h1{font-size:clamp(30px,6vw,46px)}
-header .brand{display:flex;align-items:center;gap:12px}
-header .brand img{width:clamp(44px,8vw,56px);height:auto;border-radius:12px}
-header p{margin:6px 0 0;color:#cfe0c9;max-width:62ch}
-.req{max-width:1300px;margin:16px auto 0;background:#183226;border:1px solid #3f6b55;border-radius:18px 18px 0 0;padding:16px;display:grid;gap:14px}
-.req h2{font-size:24px;color:#fff}
-.lab{font-size:13px;color:#cfe0c9;margin-bottom:6px;display:block;font-weight:600}
-.classes{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
-.cls{scroll-snap-align:start;flex:none;width:78px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:12px;background:#122a1f;border:1px solid #3f6b55;color:#f4ecda;font-size:12.5px}
-.cls img{width:40px;height:40px}
-.cls[aria-pressed=true]{background:var(--iop);border-color:var(--iop);color:#fff;font-weight:800}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:#122a1f;border-color:#3f6b55;color:#f4ecda;padding:6px 14px}
-.chip img{width:22px;height:22px}
-.chip[aria-pressed=true]{background:var(--iop);border-color:var(--iop);color:#fff;font-weight:800}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
-.lvl{display:flex;gap:10px;align-items:center}
-.lvl input[type=range]{flex:1;accent-color:var(--iop);min-height:auto}
-.lvl input[type=number]{width:86px;background:#122a1f;border-color:#3f6b55;color:#fff}
-.req details{color:#f4ecda}
-.req summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center}
-.adv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px}
-.adv label{font-size:13px;color:#cfe0c9;display:flex;flex-direction:column;gap:4px}
-.adv input,.adv select{background:#122a1f;border-color:#3f6b55;color:#fff}
-.adv .tick{flex-direction:row;align-items:center;gap:8px}
-.adv .tick input{min-height:auto;width:20px;height:20px}
-.go{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.go .main{background:var(--iop);border-color:var(--iop);color:#fff;font-weight:800;font-size:17px;padding:10px 20px}
-.go .alt{background:#f4ecda;color:#1f3b2d;border-color:#f4ecda;font-weight:800}
-#prog{color:#f4ecda;font-size:14px;margin:0;min-height:21px}
-.excl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.excl button{min-height:34px;padding:2px 10px;font-size:13px;background:#122a1f;border-color:#3f6b55;color:#f4ecda}
-</style>
-<header>
-  <div class="in">
-    <h1 class="brand"><img src="img/logo.png" alt="" width="56" height="56">Dofus Stuff</h1>
-    <p>Dis ce que tu veux jouer, et la forge cherche la meilleure panoplie parmi les 3 815 objets de Dofus 3.8.</p>
-  </div>
-  <section class="req" aria-labelledby="h-req">
-    <h2 id="h-req">Ta demande</h2>
-    <div><span class="lab">Classe</span><div class="classes" id="classes" role="group" aria-label="Classe"></div></div>
-    <div class="grid2">
-      <div><span class="lab">Niveau du personnage (= niveau max des objets)</span>
-        <div class="lvl"><input type="range" id="lvlr" min="1" max="200" aria-label="Niveau"><input type="number" id="lvl" min="1" max="200" aria-label="Niveau"></div></div>
-      <div><span class="lab">Pour</span><div class="chips" id="modes" role="group" aria-label="PvP ou PvM"></div></div>
-    </div>
-    <div class="grid2">
-      <div><span class="lab">Éléments joués (un ou plusieurs)</span><div class="chips" id="els" role="group" aria-label="Éléments"></div></div>
-      <div><span class="lab">Dommages de poussée</span><div class="chips" id="pushes" role="group" aria-label="Dommages de poussée"></div></div>
-    </div>
-    <div><span class="lab">Objectif</span><div class="chips" id="goals" role="group" aria-label="Objectif"></div></div>
-    <details>
-      <summary>Réglages avancés</summary>
-      <div class="adv">
-        <label>PA minimum<input id="minpa" type="number" min="0" max="14"></label>
-        <label>PM minimum<input id="minpm" type="number" min="0" max="8"></label>
-        <label>Portée minimum<input id="minpo" type="number" min="-6" max="6"></label>
-        <label>Priorité (équilibré)<select id="w"><option value="0.5">50 % dégâts / 50 % survie</option><option value="0.7">70 % dégâts</option><option value="0.3">70 % survie</option></select></label>
-        <label>Jets des objets<select id="roll"><option value="max">Parfaits</option><option value="avg">Moyens</option></select></label>
-        <label class="tick"><input id="exo" type="checkbox">Exo PM sur le Gelano</label>
-        <label class="tick"><input id="rare" type="checkbox">Autoriser les Dofus rares</label>
-      </div>
-      <span class="lab" style="margin-top:12px">Objets exclus (trop chers, introuvables…) : touche pour réautoriser</span>
-      <div class="excl" id="excl"></div>
-    </details>
-    <div class="go">
-      <button class="main" id="opt">Optimiser maintenant</button>
-      <button class="alt" id="ask">Demander le calcul exact à Claude</button>
-    </div>
-    <p id="prog" role="status"></p>
-  </section>
+<header class="top">
+  <img src="img/logo.png" alt="" width="40" height="40">
+  <div><h1>Dofus Stuff</h1><p>La meilleure panoplie parmi les 3 815 objets de Dofus 3.8</p></div>
 </header>
 
-<style>
-main{max-width:1300px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:1000px){main{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
-.card h2{font-size:22px;margin-bottom:10px}
-.inv{--cls:#de3207;background:#2a1d12;border:3px solid #6b4a26;border-radius:18px;padding:14px;color:#f4ecda;box-shadow:inset 0 0 0 1px #8a6534}
-.inv .head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-.inv h2{font-size:22px;color:#f4d9a0;margin:0}
-.inv #bname{background:#1b120a;border-color:#6b4a26;color:#f4ecda;width:min(220px,100%)}
-.doll{display:grid;grid-template-columns:72px minmax(0,1fr) 72px;gap:8px}
-.col{display:flex;flex-direction:column;gap:8px}
-.slot{position:relative;width:72px;height:72px;padding:0;display:grid;place-items:center;background:#1b120a;border:2px solid #8a6534;border-radius:12px;min-height:auto}
-.slot:hover{border-color:#e5b851}
-.slot[aria-pressed=true]{border-color:var(--iop);box-shadow:0 0 0 2px var(--iop)}
-.slot.bad{border-color:#ff6b5b}
-.slot .lb{font-size:11px;color:#b89a6a;line-height:1.1;text-align:center;padding:0 3px}
-.slot .ico{background-color:transparent}
-.slot .lv{position:absolute;right:3px;bottom:2px;font-size:10.5px;font-weight:800;color:#f4d9a0;background:#1b120acc;border-radius:5px;padding:0 3px}
-.hero{border-radius:14px;background:#1b120a;border:2px solid #6b4a26;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 6px;text-align:center;position:relative;overflow:hidden}
-.hero .ped{width:min(150px,80%);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--cls) 55%,#fff) 0%,var(--cls) 42%,#1b120a 72%)}
-.hero .ped img{width:68%;height:68%;filter:drop-shadow(0 4px 6px #0008)}
-.hero .nm{font-family:"Bree Serif";font-size:24px;color:#fff;line-height:1}
-.hero .lvl{font-size:13px;font-weight:800;background:var(--cls);color:#fff;border-radius:999px;padding:2px 12px}
-.hero .els{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
-.hero .els img{width:22px;height:22px}
-.hero .quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;font-size:13px;margin-top:4px;width:100%;max-width:220px}
-.hero .quick span{display:flex;align-items:center;gap:4px;justify-content:center}
-.hero .quick b{font-size:15px}
-.dof{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:10px}
-.dof .slot{width:100%;height:auto;aspect-ratio:1}
-.dofl{font-size:12px;color:#b89a6a;margin-top:12px;text-align:center}
-.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.acts button{background:#3a2816;border-color:#8a6534;color:#f4ecda}
-.acts .pri{background:var(--iop);border-color:var(--iop);color:#fff;font-weight:800}
-#status{color:#d8c29a;font-size:14px;margin:10px 0 0}
-@media(max-width:380px){.doll{grid-template-columns:62px minmax(0,1fr) 62px}.slot{width:62px;height:62px}}
-</style>
-<main>
-<section class="inv" id="inv" aria-labelledby="h-stuff">
-  <div class="head"><h2 id="h-stuff">Équipement</h2><input id="bname" aria-label="Nom du stuff"></div>
-  <div class="doll">
-    <div class="col" id="colL"></div>
-    <div class="hero" id="hero"></div>
-    <div class="col" id="colR"></div>
+<div class="app">
+<section class="box req on" data-panel="req" aria-labelledby="h-req">
+  <h2 id="h-req">Ta demande</h2>
+  <div><span class="lab">Classe</span><div class="classes" id="classes" role="group" aria-label="Classe"></div></div>
+  <div class="grid2">
+    <div><span class="lab">Niveau du personnage (= niveau max des objets)</span>
+      <div class="lvl"><input type="range" id="lvlr" min="1" max="200" aria-label="Niveau"><input type="number" id="lvl" min="1" max="200" aria-label="Niveau"></div></div>
+    <div><span class="lab">Pour</span><div class="chips" id="modes" role="group" aria-label="PvP ou PvM"></div></div>
   </div>
-  <div class="dofl">Dofus et trophées</div>
-  <div class="dof" id="dofus"></div>
+  <div class="grid2">
+    <div><span class="lab">Éléments joués (un ou plusieurs)</span><div class="chips" id="els" role="group" aria-label="Éléments"></div></div>
+    <div><span class="lab">Dommages de poussée</span><div class="chips" id="pushes" role="group" aria-label="Dommages de poussée"></div></div>
+  </div>
+  <div><span class="lab">Objectif</span><div class="chips" id="goals" role="group" aria-label="Objectif"></div></div>
+  <details>
+    <summary>Réglages avancés</summary>
+    <div class="adv">
+      <label>PA minimum<input id="minpa" type="number" min="0" max="14"></label>
+      <label>PM minimum<input id="minpm" type="number" min="0" max="8"></label>
+      <label>Portée minimum<input id="minpo" type="number" min="-6" max="6"></label>
+      <label>Priorité (équilibré)<select id="w"><option value="0.5">50 % dégâts / 50 % survie</option><option value="0.7">70 % dégâts</option><option value="0.3">70 % survie</option></select></label>
+      <label>Jets des objets<select id="roll"><option value="max">Parfaits</option><option value="avg">Moyens</option></select></label>
+      <label class="tick"><input id="exo" type="checkbox">Exo PM sur le Gelano</label>
+      <label class="tick"><input id="rare" type="checkbox">Autoriser les Dofus rares</label>
+    </div>
+    <span class="lab" style="margin-top:12px">Objets exclus (trop chers, introuvables…) : touche pour réautoriser</span>
+    <div class="excl" id="excl"></div>
+  </details>
+  <div class="go">
+    <button class="main" id="opt">Optimiser maintenant</button>
+    <button class="alt" id="ask">Demander le calcul exact à Claude</button>
+  </div>
+  <p id="prog" role="status"></p>
+</section>
+
+<section class="box" data-panel="stuff" id="inv" aria-label="Équipement">
+  <div class="ihead"><input id="bname" aria-label="Nom du stuff"><span class="lvb" id="lvb" title="Niveau"></span></div>
+  <div class="doll" id="doll"></div>
   <div class="acts">
-    <button class="pri" id="improve">Améliorer ce stuff</button>
+    <button class="main" id="improve">Améliorer ce stuff</button>
     <button id="undo" disabled>Annuler</button>
     <button id="clear">Vider</button>
     <button id="save">Enregistrer</button>
@@ -166,73 +254,71 @@ main{max-width:1300px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-temp
   <p id="status" role="status"></p>
 </section>
 
-<style>
-.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
-.big div{background:var(--bg);border-radius:12px;padding:10px}
-.big span{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--mute)}
-.big strong{font-family:"Bree Serif";font-size:clamp(20px,2.4vw,28px);line-height:1.15;white-space:nowrap}
-.big .hi strong{color:var(--iop-ink)}
-.bar{height:10px;border-radius:6px;background:var(--line);overflow:hidden;display:flex;margin:4px 0 2px}
-.bar i{display:block;height:100%}
-.grp{margin-top:14px}
-.grp h3{font-size:16px;margin:0 0 6px;color:var(--iop-ink)}
-.st{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
-.st button{display:flex;align-items:center;gap:7px;width:100%;border:0;border-bottom:1px dotted var(--line);border-radius:0;background:none;padding:6px 2px;min-height:38px;text-align:left;font-size:14.5px}
-.st button span{flex:1}
-.st button b{font-variant-numeric:tabular-nums;font-size:15px}
-.st button[aria-expanded=true]{background:var(--bg)}
-.st .src{grid-column:1/-1;background:var(--bg);border-radius:10px;padding:8px 12px;margin:4px 0 8px;font-size:13.5px}
-.st .src div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
-.st .src .tot{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;font-weight:800}
-.res{display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr));gap:4px;text-align:center;font-size:14px;align-items:center}
-.res .h{display:flex;justify-content:center}
-.res .h img{width:24px;height:24px}
-.res .c{background:var(--bg);border-radius:8px;padding:5px 2px;font-weight:800;font-variant-numeric:tabular-nums}
-.res .r{font-size:12px;color:var(--mute);text-align:left}
-.neg{color:var(--bad)}
-.errs{color:var(--bad);font-size:14px;margin:8px 0 0;padding-left:18px}
-.sets{font-size:14px;margin:0;padding-left:18px}
-.si{width:18px;height:18px}
-</style>
-<section class="card" aria-labelledby="h-tot">
-  <h2 id="h-tot">Caractéristiques</h2>
-  <div class="big" id="big"></div>
-  <div id="split"></div>
-  <ul class="errs" id="errs"></ul>
-  <p style="font-size:13px;color:var(--mute);margin:10px 0 0">Touche une stat pour voir d'où elle vient.</p>
-  <div id="stats"></div>
-  <div class="grp"><h3>Résistances</h3><div class="res" id="res"></div></div>
-  <div class="grp"><h3>Panoplies actives</h3><ul class="sets" id="sets"></ul></div>
+<section data-panel="stats" aria-label="Caractéristiques">
+  <div class="box">
+    <div class="big" id="big"></div>
+    <div id="split"></div>
+    <ul class="errs" id="errs"></ul>
+  </div>
+  <div class="box"><p class="hint">Touche une stat pour voir d'où elle vient.</p><div class="sl" id="sMain"></div></div>
+  <div class="box"><div class="car" id="car"></div><div class="mode" id="cmode"></div></div>
+  <div class="box"><h3>Combat</h3><div class="sl" id="sCombat"></div></div>
+  <div class="box"><h3>Dommages</h3><div class="sl" id="sDmg"></div></div>
+  <div class="box"><h3>Résistances</h3><div class="sl" id="sRes"></div></div>
+  <div class="box"><h3>Panoplies actives</h3><ul class="sets" id="sets"></ul></div>
 </section>
-</main>
 
-<style>
-#sheet{position:fixed;inset:0;z-index:50;display:none}
-#sheet.open{display:block}
-#sheet .dim{position:absolute;inset:0;background:#0009}
-#sheet .pane{position:absolute;left:0;right:0;bottom:0;max-height:86vh;display:flex;flex-direction:column;background:var(--panel);border-radius:18px 18px 0 0;padding:14px 14px 0;max-width:900px;margin:0 auto;box-shadow:0 -8px 30px #0006}
-@media(min-width:1000px){#sheet .pane{top:0;bottom:0;left:auto;right:0;max-height:none;width:520px;border-radius:0;margin:0}}
-.ph{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.ph h2{font-size:21px;flex:1;margin:0}
-.ph .x{width:44px;padding:0;font-size:20px}
-.pick-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
-#cur{display:flex;gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:8px;margin-bottom:10px;font-size:14px}
-#plist{display:flex;flex-direction:column;gap:8px;overflow:auto;padding:0 2px 16px;overscroll-behavior:contain}
-.it{flex:none;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--bg)}
-.it.cur{border-color:var(--iop)}
-.it .eqb{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;border:0;background:none;padding:0;text-align:left;min-height:48px;width:100%;border-radius:8px}
-.it .nm{font-weight:800;font-size:15px;line-height:1.2}
-.it .meta{font-size:12px;color:var(--mute)}
-.it .dl{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;font-weight:800}
-.it .fx{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12.5px;margin-top:6px}
-.it .fx span{display:inline-flex;align-items:center;gap:3px}
-.it .fx .si{width:15px;height:15px}
-.it .fx .neg{color:var(--bad)}
-.it .warn{font-size:12px;color:var(--bad)}
-.it .tools{display:flex;gap:6px;margin-top:6px}
-.it .tools button{min-height:36px;padding:2px 10px;font-size:13px}
-.up{color:var(--ok)}.down{color:var(--bad)}
-</style>
+<div class="mine" data-panel="mine">
+<section class="box" aria-labelledby="h-asked">
+  <h2 id="h-asked">Demandes envoyées à Claude</h2>
+  <p class="hint">Le calcul exact garantit le meilleur stuff selon le modèle. Envoie ta demande, puis écris à Claude « optimise mes demandes » dans la conversation : le résultat apparaîtra ici.</p>
+  <div class="reqs" id="reqs"></div>
+</section>
+<section class="box" aria-labelledby="h-cmp">
+  <h2 id="h-cmp">Mes stuffs et comparaison</h2>
+  <p id="savenote" class="hint"></p>
+  <div class="scroll"><table id="cmp"></table></div>
+  <details style="margin-top:12px"><summary>Importer un stuff depuis un code</summary>
+    <textarea id="code" aria-label="Code du stuff"></textarea>
+    <button id="import">Importer</button>
+  </details>
+</section>
+<section class="box" aria-labelledby="h-pre">
+  <h2 id="h-pre">Stuffs Iop 150-155 déjà calculés</h2>
+  <div class="filters">
+    <div class="chips" role="group" aria-label="Élément" id="pelems"></div>
+    <select id="pprof" aria-label="Profil"><option value="hybride">Hybride</option><option value="dopou">Do pou</option></select>
+    <select id="pmode" aria-label="Objectif"><option value="bal">Équilibré PvP</option><option value="dmg">Dégâts max</option><option value="ehp">Survie max</option></select>
+  </div>
+  <div class="presets" id="presets"></div>
+</section>
+<section class="box" aria-labelledby="h-how">
+  <h2 id="h-how">Comment le score est calculé</h2>
+  <details>
+    <summary>Le modèle, en bref</summary>
+    <ul>
+      <li>Toutes les classes ont les mêmes caractéristiques de base en 3.8 : 6 PA (7 dès le niveau 100), 3 PM, 5 points de caractéristique par niveau. Par défaut, parchemins à 100 et points répartis à parts égales entre les éléments choisis ; tu peux tout régler dans l'onglet Stats.</li>
+      <li>Coût des points : Force, Intelligence, Chance et Agilité coûtent 1 point jusqu'à 100, puis 2 jusqu'à 200, 3 jusqu'à 300, 4 au-delà. Vitalité : 1 point pour 1. Sagesse : 3 points pour 1.</li>
+      <li>Dégâts par tour = PA × 11 × (1 + (stat + puissance) / 100) avec un bonus critique, plus (dommages + dommages de l'élément + do crit) à chaque sort (un tous les 3,5 PA). En multi-éléments, c'est la moyenne des éléments choisis. Les sorts propres à chaque classe ne sont pas encore simulés.</li>
+      <li>Poussée = (niveau / 2 + 32 + do pou) × cases bloquées par tour / 4 (« un peu » = 4 cases, « beaucoup » = 8).</li>
+      <li>PM : +8 % de dégâts effectifs par PM au-delà de 5, plafonné à 7 PM.</li>
+      <li>Survie : PV / (1 − résistances % moyennes − résistances fixes / 400), plafond de 50 % par élément. En PvP équilibré, aucune résistance ne doit être négative.</li>
+      <li>Équilibré = part de dégâts et de survie par rapport au meilleur stuff possible de chaque côté (2 au maximum). Sagesse et prospection maximisent la stat, avec un léger bonus pour les dégâts.</li>
+      <li>Non comptés : effets de sorts des Dofus et des objets de classe, dégâts d'arme, tacle, fuite, retraits.</li>
+    </ul>
+  </details>
+  <p class="hint" style="margin-top:8px">Projet de fan non commercial. Données : Dofus 3.8 (dofusdude). Icônes : jeu Dofus, propriété d'Ankama. Il manque l'icône de 745 objets récents ou de montures. Règles appliquées : emplacements, anneaux et trophées identiques interdits, conditions des objets, « Bonus de panoplies &lt; 2 » des trophées de 3e génération. Objets de PNJ et de MJ masqués.</p>
+</section>
+</div>
+</div>
+
+<nav class="tabs" aria-label="Sections">
+  <button data-tab="req" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9"/><path d="M4 4l5 5M9 4v5H4"/><path d="M9 13h7M9 17h5"/></svg>Demande</button>
+  <button data-tab="stuff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M12 8v8M8.5 11.5h7"/></svg>Stuff</button>
+  <button data-tab="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h3a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-3a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h3z"/><path d="M9 7h6M9 19h6"/></svg>Stats</button>
+  <button data-tab="mine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Mes stuffs</button>
+</nav>
+
 <div id="sheet" aria-hidden="true">
   <div class="dim" id="sheetdim"></div>
   <div class="pane" role="dialog" aria-modal="true" aria-labelledby="h-pick">
@@ -244,77 +330,6 @@ main{max-width:1300px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-temp
     </div>
     <div id="plist" aria-live="polite"></div>
   </div>
-</div>
-
-
-<style>
-.wide{max-width:1300px;margin:0 auto;padding:0 16px 40px;display:grid;gap:16px}
-.reqs{display:grid;gap:8px}
-.rq{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)}
-.rq img{width:36px;height:36px}
-.rq .what{flex:1 1 200px}
-.rq .st{font-size:13px;font-weight:800;border-radius:999px;padding:2px 10px;background:var(--line)}
-.rq .st.ok{background:var(--forest2);color:#fff}
-.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}
-.pre{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);text-align:left;display:flex;flex-direction:column;gap:6px;width:100%}
-.pre h3{font-size:18px}
-.pre .icons{display:flex;flex-wrap:wrap;gap:3px}
-.pre .tag{font-size:12px;font-weight:800;color:#fff;background:var(--forest2);border-radius:999px;padding:2px 9px;align-self:flex-start}
-.pre .tag.rec{background:var(--iop)}
-.pre .nums{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px}
-.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.filters .chip{background:var(--forest2)}
-table{border-collapse:collapse;width:100%;font-size:14px}
-th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-th:first-child,td:first-child{text-align:left}
-thead th{font-family:"Bree Serif";font-weight:400;font-size:15px;vertical-align:bottom}
-.best{color:var(--iop-ink);font-weight:800}
-details p,details li{color:var(--mute)}
-#code{width:100%;min-height:80px;font:13px/1.4 ui-monospace,monospace;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px;color:var(--ink)}
-</style>
-<div class="wide">
-<section class="card" aria-labelledby="h-asked">
-  <h2 id="h-asked">Demandes envoyées à Claude</h2>
-  <p style="font-size:14px;color:var(--mute);margin:0 0 10px">Le calcul exact garantit le meilleur stuff selon le modèle. Envoie ta demande, puis écris à Claude « optimise mes demandes » dans la conversation : le résultat apparaîtra ici.</p>
-  <div class="reqs" id="reqs"></div>
-</section>
-
-<section class="card" aria-labelledby="h-cmp">
-  <h2 id="h-cmp">Mes stuffs et comparaison</h2>
-  <p id="savenote" style="font-size:13px;color:var(--mute);margin:0 0 10px"></p>
-  <div class="scroll"><table id="cmp"></table></div>
-  <details style="margin-top:12px"><summary>Importer un stuff depuis un code</summary>
-    <textarea id="code" aria-label="Code du stuff"></textarea>
-    <button id="import">Importer</button>
-  </details>
-</section>
-
-<section class="card" aria-labelledby="h-pre">
-  <h2 id="h-pre">Stuffs Iop 150-155 déjà calculés</h2>
-  <div class="filters">
-    <div class="chips" role="group" aria-label="Élément" id="pelems"></div>
-    <select id="pprof" aria-label="Profil"><option value="hybride">Hybride</option><option value="dopou">Do pou</option></select>
-    <select id="pmode" aria-label="Objectif"><option value="bal">Équilibré PvP</option><option value="dmg">Dégâts max</option><option value="ehp">Survie max</option></select>
-  </div>
-  <div class="presets" id="presets"></div>
-</section>
-
-<section class="card" aria-labelledby="h-how">
-  <h2 id="h-how">Comment le score est calculé</h2>
-  <details>
-    <summary>Le modèle, en bref</summary>
-    <ul>
-      <li>Toutes les classes ont les mêmes caractéristiques de base en 3.8 : 6 PA (7 dès le niveau 100), 3 PM, parchotage complet, et tous les points de caractéristique répartis à parts égales entre les éléments choisis.</li>
-      <li>Dégâts par tour = PA × 11 × (1 + (stat + puissance) / 100) avec un bonus critique, plus (dommages + dommages de l'élément + do crit) à chaque sort (un tous les 3,5 PA). En multi-éléments, c'est la moyenne des éléments choisis. Les sorts propres à chaque classe ne sont pas simulés.</li>
-      <li>Poussée = (niveau / 2 + 32 + do pou) × cases bloquées par tour / 4 (« un peu » = 4 cases, « beaucoup » = 8).</li>
-      <li>PM : +8 % de dégâts effectifs par PM au-delà de 5, plafonné à 7 PM.</li>
-      <li>Survie : PV / (1 − résistances % moyennes − résistances fixes / 400), plafond de 50 % par élément. En PvP équilibré, aucune résistance ne doit être négative.</li>
-      <li>Équilibré = part de dégâts et de survie par rapport au meilleur stuff possible de chaque côté (2 au maximum). Sagesse et prospection maximisent la stat, avec un léger bonus pour les dégâts.</li>
-      <li>Non comptés : effets de sorts des Dofus et des objets de classe, dégâts d'arme, tacle, fuite, retraits.</li>
-    </ul>
-  </details>
-  <p style="font-size:13px;color:var(--mute)">Données : Dofus 3.8 (dofusdude). Icônes : jeu Dofus, propriété d'Ankama. Il manque l'icône de 745 objets récents ou de montures. Règles appliquées : emplacements, anneaux et trophées identiques interdits, conditions des objets, « Bonus de panoplies &lt; 2 » des trophées de 3e génération. Objets de PNJ et de MJ masqués.</p>
-</section>
 </div>
 
 <script src="core.js"></script>
