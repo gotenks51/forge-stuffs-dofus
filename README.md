@@ -17,6 +17,15 @@ meilleure panoplie parmi les 3 815 équipements du jeu.
    puis le site s'ouvre tout seul sur http://localhost:8000
 4. Pour arrêter : ferme la fenêtre noire (ou Ctrl+C).
 
+Si Windows bloque `lancer.bat` (« fichier dangereux ») : clic droit > Propriétés > cocher
+**Débloquer** > OK. Ou ouvre un terminal dans le dossier et tape `python server.py`.
+
+Si la fenêtre affiche `WinError 4551 : Une stratégie de contrôle d'application a bloqué ce fichier`,
+c'est le **Contrôle intelligent des applications** de Windows 11 qui bloque OR-Tools. Le site démarre
+quand même, sans le bouton « Calcul exact » (l'optimiseur rapide reste). Désactiver ce contrôle
+(Sécurité Windows > Contrôle des applications et du navigateur) débloque le calcul exact, mais
+Windows ne permet pas de le réactiver ensuite sans réinstaller le système : à toi de voir.
+
 À la main, la même chose :
 
 ```

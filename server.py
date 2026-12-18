@@ -8,7 +8,11 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, 'solver'))
-from reqsolve import solve_request  # noqa: E402
+try:  # le calcul exact a besoin d'OR-Tools ; sans lui, le site marche quand même (optimiseur rapide)
+    from reqsolve import solve_request  # noqa: E402
+    EXACT, WHY = True, ''
+except Exception as e:  # ex. WinError 4551 : le contrôle intelligent des applications de Windows bloque OR-Tools
+    solve_request, EXACT, WHY = None, False, f'{type(e).__name__}: {e}'
 
 PORT = int(os.environ.get('PORT', 8000))
 LOCK = threading.Lock()  # un calcul exact à la fois (le solveur utilise déjà 2 cœurs)
@@ -28,12 +32,14 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == '/api/health':
-            return self._json(200, {'ok': True, 'exact': True})
+            return self._json(200, {'ok': True, 'exact': EXACT, 'why': WHY})
         return super().do_GET()
 
     def do_POST(self):
         if self.path != '/api/solve':
             return self._json(404, {'error': 'inconnu'})
+        if not EXACT:
+            return self._json(503, {'error': "le calcul exact n'est pas disponible sur ce PC (" + WHY + ')'})
         try:
             n = int(self.headers.get('Content-Length', 0))
             req = json.loads(self.rfile.read(n).decode('utf-8'))
@@ -55,6 +61,13 @@ if __name__ == '__main__':
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     url = f'http://localhost:{PORT}'
     print(f'Dofus Stuff est prêt : {url}  (Ctrl+C pour arrêter)')
+    if not EXACT:
+        print("\nLe calcul exact est désactivé : OR-Tools n'a pas pu se charger.")
+        print('  ' + WHY)
+        if '4551' in WHY:
+            print("  Windows (« Contrôle intelligent des applications ») bloque les fichiers d'OR-Tools.")
+            print('  Le site marche quand même, avec l\'optimiseur rapide (environ 99 % de l\'optimum).')
+        print()
     try:
         webbrowser.open(url)
     except Exception:
