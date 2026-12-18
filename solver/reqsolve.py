@@ -528,7 +528,7 @@ def run_goal(R, goal, refs, log):
 
 def solve_request(R, log=lambda s: None):
     R = dict(dict(cells=4, mode='pvp', goal='bal', w=0.5, minpa=0, minpm=0, minpo=-99, exo=True, roll='max',
-                  rare=False, excluded=[], cls=8, model='sorts'), **R)
+                  rare=True, excluded=[], cls=8, model='sorts'), **R)
     t0 = time.time()
     if R['goal'] in ('bal',):
         d_ids, _, _ = run_goal(R, 'dmg', (3000, 7000), log)
