@@ -33,8 +33,12 @@ function icon(it, s = 44, cls = '') {
     const col = it.ic % 64, row = Math.floor(it.ic / 64);
     return `<span class="ico ${cls}" style="width:${s}px;height:${s}px;background-image:url(img/items.webp);background-size:6400% ${ROWS * 100}%;background-position:${col / 63 * 100}% ${ROWS > 1 ? row / (ROWS - 1) * 100 : 0}%"></span>`;
   }
+  const g = it && GHOST[it.slot];
+  if (g && g !== it && g.ic != null) return icon(g, s, 'ghost');
   return `<span class="ico ph" style="width:${s}px;height:${s}px;display:grid;place-items:center;color:var(--mute);font-size:${s / 3}px">${it ? esc(it.n.slice(0, 2)) : ''}</span>`;
 }
+const MOUNTS = new Set(['Dragodinde', 'Muldo', 'Volkorne', 'Montilier']);
+let petKind = 'all';
 const GHOST_NAMES = { hat: 'Coiffe du Bouftou', cape: 'Cape du Tofu', amu: 'Amulette du Bouftou', belt: 'Ceinture du Bouftou', boots: 'Bottes du Bouftou', ring: 'Anneau Royal du Bouftou', weapon: 'Marteau du Bouftou', shield: 'Bouclier du Bouftou', pet: 'Bwak de Terre', dofus: 'Dofus Émeraude' };
 let GHOST = {};
 const items = (eq = S.eq) => Object.values(eq).filter(Boolean).map(id => BY[id]).filter(Boolean);
@@ -231,6 +235,12 @@ function renderPicker(base) {
     : `<span style="color:var(--mute)">Emplacement vide. Les objets sont classés selon ce qu'ils apportent à ta demande.</span>`;
   const q = norm($('q').value.trim());
   let list = candidates(picking);
+  $('pkind').hidden = picking !== 'pet';
+  if (picking === 'pet') {
+    const n = { all: list.length, pet: list.filter(i => !MOUNTS.has(i.t)).length, mount: list.filter(i => MOUNTS.has(i.t)).length };
+    $('pkind').innerHTML = [['all', 'Tous'], ['pet', 'Familiers'], ['mount', 'Montures']].map(([k, l]) => `<button class="chip" data-pkind="${k}" aria-pressed="${petKind === k}">${l} (${n[k]})</button>`).join('');
+    if (petKind !== 'all') list = list.filter(i => MOUNTS.has(i.t) === (petKind === 'mount'));
+  }
   if (q) list = list.filter(i => norm(i.n).includes(q) || norm(i.t).includes(q));
   const cur = S.eq[picking], key = $('sort').value;
   const rows = list.map(it => {
@@ -400,6 +410,7 @@ function bind() {
     const b = e.target.closest('button'); if (!b || busy && !b.dataset.slot && !b.dataset.tab) return;
     const R = S.req, d = b.dataset;
     if (d.tab) setTab(d.tab);
+    else if (d.pkind) { petKind = d.pkind; render(); $('plist').scrollTop = 0; }
     else if (d.xo) { R[d.xo] = ((R[d.xo] || 0) + 1) % 4; render(); }
     else if (d.pall != null) { R.parcho = Object.fromEntries(C.CARACS.map(k => [k, +d.pall])); render(); setStatus(`Parchemins à ${d.pall}.`); }
     else if (d.pmode) { R.base = d.pmode === 'man' ? C.autoBase(R) : null; render(); }
