@@ -103,6 +103,9 @@ summary{cursor:pointer;font-weight:900;min-height:44px;display:flex;align-items:
 .hero .fig::before{content:"";position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--cls) 45%,transparent) 0%,transparent 68%)}
 .hero .fig::after{content:"";position:absolute;bottom:2%;left:18%;right:18%;height:12%;border-radius:50%;background:radial-gradient(ellipse,#0007,transparent 70%)}
 .hero .fig img{position:relative;width:72%;height:72%;object-fit:contain;filter:drop-shadow(0 6px 10px #000a)}
+.hero .fig img.art{width:76%;height:76%;border-radius:50%;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--cls) 55%,#2b2723) 0%,#2b2723 75%);border:3px solid color-mix(in srgb,var(--cls) 70%,#efe7da);box-shadow:0 0 0 3px #1d1a17,0 8px 18px #000a;image-rendering:auto;object-fit:cover}
+.hero .fig img.emb{position:absolute;width:30%;height:30%;right:4%;bottom:4%;filter:drop-shadow(0 2px 4px #000c)}
+.hero .fig img.emb:only-child{position:relative;width:72%;height:72%;right:auto;bottom:auto}
 .hero .nm{font-size:20px;font-weight:900;line-height:1}
 .hero .els{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
 .hero .els img{width:22px;height:22px}
@@ -210,7 +213,8 @@ details p,details li{color:var(--mute)}
 <div class="app">
 <section class="box req on" data-panel="req" aria-labelledby="h-req">
   <h2 id="h-req">Ta demande</h2>
-  <div><span class="lab">Classe</span><div class="classes" id="classes" role="group" aria-label="Classe"></div></div>
+  <div><span class="lab">Classe</span><div class="classes" id="classes" role="group" aria-label="Classe"></div>
+    <div class="chips" id="sexes" role="group" aria-label="Personnage mâle ou femelle" style="margin-top:8px"></div></div>
   <div class="grid2">
     <div><span class="lab">Niveau du personnage (= niveau max des objets)</span>
       <div class="lvl"><input type="range" id="lvlr" min="1" max="200" aria-label="Niveau"><input type="number" id="lvl" min="1" max="200" aria-label="Niveau"></div></div>
@@ -308,7 +312,7 @@ details p,details li{color:var(--mute)}
       <li>Non comptés : effets de sorts des Dofus et des objets de classe, dégâts d'arme, tacle, fuite, retraits.</li>
     </ul>
   </details>
-  <p class="hint" style="margin-top:8px">Projet de fan non commercial. Données : Dofus 3.8 (dofusdude). Icônes : jeu Dofus, propriété d'Ankama. Il manque l'icône de 745 objets récents ou de montures. Règles appliquées : emplacements, anneaux et trophées identiques interdits, conditions des objets, « Bonus de panoplies &lt; 2 » des trophées de 3e génération. Objets de PNJ et de MJ masqués.</p>
+  <p class="hint" style="margin-top:8px">Projet de fan non commercial. Données : Dofus 3.8 (dofusdude). Icônes : jeu Dofus, propriété d'Ankama. Règles appliquées : emplacements, anneaux et trophées identiques interdits, conditions des objets, « Bonus de panoplies &lt; 2 » des trophées de 3e génération. Objets de PNJ et de MJ masqués.</p>
 </section>
 </div>
 </div>

@@ -25,14 +25,16 @@ web/index.html       le site (mobile d'abord, thème sombre inspiré de DofusBoo
                      Stats en listes à 2 colonnes (touche une stat = détail), tableau Base/Parcho modifiable
 web/core.js          moteur JS : totaux, conditions, score, optimiseur local (recherche locale + panoplies)
 web/app.js           interface ; détecte /api/health pour activer le bouton « Calcul exact »
-web/db.json          base : 3 815 équipements, 534 panoplies, 20 classes (champ ic = icône dans img/items.webp)
+web/db.json          base : 3 815 équipements, 534 panoplies, 20 classes (champ ic = icône dans img/items.webp,
+                     w.dmg = lignes de dégâts d'arme, classes[].art = portraits disponibles)
+web/spells.json      sorts des 20 classes (niveaux, dégâts normaux/critiques, PA, portée, lancers, variantes)
+web/img/spells.webp  icônes des sorts ; web/img/classes/<id>-m.png / -f.png : portraits officiels
 web/presets.json     144 stuffs Iop 150-155 précalculés (4 éléments × hybride/do pou × 3 objectifs × 6 PA/PM)
 web/img/             items.webp (planche 64 colonnes × cases de 48 px), stats/*.png, classes/<id>.png
-tools/prep.py        données brutes dofusdude -> data/db.json (normalisation des stats et conditions)
-tools/build_assets.py  planche d'icônes (chemins sources à adapter : voir tâche T1)
-tools/export_site.py   ancien export (dépend de tools/legacy) ; à remplacer par tools/update.py
+tools/update.py      mise à jour complète à chaque patch (T1 fait) ; tools/spells.py : classes et sorts
 tools/legacy/        première version (Iop 150) : modèle, CP-SAT, lots, affinage. Référence seulement.
-data/raw/            données brutes 3.8 : equipment_raw.json, sets_raw.json, breeds.json, icon_index.json
+data/raw/            données brutes : equipment_raw.json, sets_raw.json, version.json, breeds.json (coûts des stats)
+data/cache/          non versionné : tables et archives d'images du jeu (data/cache/dofus3-<version>/)
 ```
 
 Vérifications déjà faites :
@@ -80,7 +82,14 @@ Ce modèle est **générique** : il ne connaît pas les sorts des classes. C'est
 
 ## 5. Ce que l'utilisateur a demandé (à faire, dans cet ordre)
 
-### T1. Mise à jour à chaque patch : `python tools/update.py`
+### T1. Mise à jour à chaque patch : `python tools/update.py` (FAIT)
+Réalisé avec d'autres sources que prévu : **DofusDB est exclu** (sa licence LPNC-IA interdit les projets
+faits majoritairement par IA et la mise à disposition de ses données à une IA : ne pas l'utiliser).
+Classes, sorts, icônes et portraits viennent des fichiers du jeu exportés par dofusdude
+(https://github.com/dofusdude/dofus3-main/releases/download/<version>/<fichier>, tables Unity :
+`references.RefIds[].data`). Les grandes illustrations de dofus.com ne sont pas téléchargeables
+automatiquement : le centre de l'inventaire montre le portrait officiel du jeu (64 px), mâle ou femelle.
+Texte d'origine de la tâche :
 - Télécharger depuis l'API dofusdude (`https://api.dofusdu.de/dofus3/v1/fr/items/equipment/all`,
   `/sets/all`) ; les classes et sorts depuis l'API DofusDB (`https://api.dofusdb.fr/breeds`,
   `/spells`, `/spell-levels`, pages de 50 avec `$skip`).

@@ -22,7 +22,7 @@ let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, exo: true, roll: 'max', rare: false, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0 });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, exo: true, roll: 'max', rare: false, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm' });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
 const sig = R => JSON.stringify([R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.exo, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0]);
 const refs = () => refsBySig[sig(S.req)];
@@ -60,6 +60,7 @@ function snapState() { window.claude?.hot?.snapshot?.(() => ({ S, picking })); }
 function renderReq() {
   const R = S.req;
   $('classes').innerHTML = DB.classes.map(c => `<button class="cls" data-cls="${c.id}" aria-pressed="${c.id === R.cls}"><img src="img/classes/${c.id}.png" alt="">${esc(c.n)}</button>`).join('');
+  $('sexes').innerHTML = [['m', 'Mâle'], ['f', 'Femelle']].map(([k, n]) => `<button class="chip" data-sex="${k}" aria-pressed="${(R.sex || 'm') === k}">${n}</button>`).join('');
   $('lvl').value = R.level; $('lvlr').value = R.level;
   $('modes').innerHTML = MODES.map(([k, n]) => `<button class="chip" data-mode="${k}" aria-pressed="${R.mode === k}">${n}</button>`).join('');
   $('els').innerHTML = ELS.map(([e, ic]) => `<button class="chip" data-el="${e}" aria-pressed="${R.elements.includes(e)}"><img src="img/stats/${ic}.png" alt="">${e}</button>`).join('');
@@ -172,7 +173,7 @@ function render() {
   const els = R.elements.length ? R.elements : ['Terre'];
   const dofus = SLOTS.filter(s => s[1] === 'dofus').map(s => s[0]);
   $('doll').innerHTML = LEFT.map((k, i) => slotBtn(k, ev, `${i + 1}/1`)).join('') + RIGHT.map((k, i) => slotBtn(k, ev, `${i + 1}/5`)).join('')
-    + `<div class="hero"><div class="fig"><img src="img/classes/${+R.cls}.png" alt=""></div>
+    + `<div class="hero"><div class="fig">${heroImg(R)}</div>
       <div class="nm">${esc(cname)}</div>
       <div class="els">${els.map(e => `<img src="img/stats/${ELS.find(x => x[0] === e)[1]}.png" alt="${e}" title="${e}">`).join('')}${+R.cells ? '<img src="img/stats/dmgPoussee.png" alt="Do pou" title="Dommages de poussée">' : ''}</div></div>`
     + slotBtn(dofus[0], ev, '5/3') + dofus.slice(1).map((k, i) => slotBtn(k, ev, `6/${i + 1}`)).join('');
@@ -204,6 +205,14 @@ function render() {
   if (sheetOpen()) renderPicker(ev);
   renderCompare(ev);
   snapState();
+}
+// illustration officielle de la classe (mâle ou femelle), sinon l'emblème
+function heroImg(R) {
+  const c = DB.classes.find(x => x.id === +R.cls), sex = R.sex === 'f' ? 'f' : 'm';
+  const emb = `img/classes/${+R.cls}.png`;
+  if (!c || !c.art || !c.art.length) return `<img src="${emb}" alt="">`;
+  const s = c.art.includes(sex) ? sex : c.art[0];
+  return `<img class="art" src="img/classes/${+R.cls}-${s}.png" alt="${esc(c.n)} ${s === 'f' ? 'femelle' : 'mâle'}" onerror="this.onerror=null;this.className='';this.src='${emb}'"><img class="emb" src="${emb}" alt="">`;
 }
 const sheetOpen = () => $('sheet').classList.contains('open');
 function openSheet(key) {
@@ -415,6 +424,7 @@ function bind() {
     else if (d.pall != null) { R.parcho = Object.fromEntries(C.CARACS.map(k => [k, +d.pall])); render(); setStatus(`Parchemins à ${d.pall}.`); }
     else if (d.pmode) { R.base = d.pmode === 'man' ? C.autoBase(R) : null; render(); }
     else if (d.cls) { R.cls = +d.cls; renderReq(); render(); }
+    else if (d.sex) { R.sex = d.sex; renderReq(); render(); }
     else if (d.mode) { R.mode = d.mode; renderReq(); render(); }
     else if (d.el) { const i = R.elements.indexOf(d.el); if (i >= 0 && R.elements.length > 1) R.elements.splice(i, 1); else if (i < 0) R.elements.push(d.el); renderReq(); render(); }
     else if (d.push != null) { R.cells = +d.push; renderReq(); render(); }

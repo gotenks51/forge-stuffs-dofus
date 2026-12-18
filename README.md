@@ -49,8 +49,21 @@ estimation des dégâts, forgemagie et exos, partage par lien).
 
 Pour commencer, tu peux simplement écrire : « Lis CLAUDE.md et fais la tâche T1. »
 
+## Mettre à jour après un patch de Dofus
+
+```
+python tools/update.py
+```
+
+Le script télécharge les objets et panoplies (API dofusdude), les classes, les sorts, les icônes et les
+portraits (fichiers du jeu exportés par dofusdude sur GitHub), reconstruit `web/db.json`,
+`web/spells.json` et les planches d'icônes, puis affiche les objets ajoutés, retirés et modifiés.
+Il faut Pillow (`pip install pillow`). `--hors-ligne` reconstruit sans rien retélécharger.
+
 ## Sources et droits
 
-- Données des objets : API dofusdude (Dofus 3.8). Classes : DofusDB.
+- Objets et panoplies : API dofusdude (https://api.dofusdu.de).
+- Classes, sorts, icônes de sorts, portraits : fichiers de Dofus 3 exportés par dofusdude
+  (https://github.com/dofusdude/dofus3-main). DofusDB n'est pas utilisé.
 - Icônes : jeu Dofus. Toutes les données et images de Dofus appartiennent à Ankama.
   Projet de fan, non commercial et non affilié à Ankama.

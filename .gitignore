@@ -3,3 +3,4 @@ __pycache__/
 data/stuffs.json
 .venv/
 .DS_Store
+data/cache/
