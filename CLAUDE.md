@@ -61,6 +61,15 @@ Vérifications déjà faites :
 - Les 20 classes ont les mêmes coûts de caractéristiques en 3.8 : paliers 1/2/3/4 points par stat
   aux seuils 0/100/200/300 ; Vitalité 1 pour 1 ; Sagesse 3 pour 1. 6 PA (7 dès le niveau 100), 3 PM.
 - PV = 50 + 5 × niveau + Vitalité.
+- Plafonds du personnage : 12 PA, 6 PM, 6 PO (au-delà, rien ne compte ; le détail affiche « Plafond du jeu »).
+  Les conditions d'objets voient la valeur plafonnée.
+- Exos (annonce officielle « Nouvelles restrictions PA/PM/PO ») : seuls 1 PA, 1 PM et 1 PO exotiques comptent ;
+  un exo par objet, sur un objet forgemageable (coiffe, cape, amulette, ceinture, bottes, anneau, arme, bouclier)
+  qui n'a pas déjà la stat. R.exos = 'auto' (choisis par l'optimiseur et le solveur exact), 'none', 'main'
+  (R.xpa/xpm/xpo = 0 ou 1). En auto : on essaie les ensembles d'exos maximaux faisables (condition de Hall),
+  tous les ensembles seulement si une condition PA/PM d'un objet échoue, puis on retire les exos qui dépassent
+  un plafond. Même code dans core.js (evalStuff) et reqsolve.py (objective). L'ancien « Exo PM sur le Gelano »
+  (R.exo) n'existe plus.
 - Objets exclus d'office : objets de PNJ/MJ (sans recette et anormalement forts : voir _blacklist
   dans tools/legacy/optimize.py, champ `bl` dans db.json). Dofus « rares » (champ `rare`) masqués
   sauf case cochée. Objets à condition impossible (alignement) ignorés.
@@ -155,7 +164,12 @@ dégâts d'arme dans la suite de sorts, plusieurs cibles.
   le stuff optimal. Garder le modèle générique en option pour comparer.
 - Mettre à jour en même temps core.js et reqsolve.py (même formule), et le test de parité.
 
-### T4. Forgemagie et exos
+### T4. Forgemagie et exos (exos FAITS)
+Fait : exos PA/PM/PO choisis par l'optimiseur (JS) et par CP-SAT (variables e_k, contraintes de Hall,
+plafonds par AddMinEquality), option « Sans exo » / « À la main », badge PA/PM/PO sur l'objet exoté.
+Iop Terre 155 équilibré exact : 3 120 dégâts / 4 723 PV eff. avec exos, 2 682 / 4 983 sans ; ~65 s.
+L'optimiseur du navigateur n'atteint qu'environ 94 % de l'exact avec exos (17 s) : à améliorer.
+Reste : exo Invocation, jets forgemagés éditables (overmax).
 - Un exo par objet au maximum : PA, PM, PO ou Invocation (vérifier les règles 3.8 avant de coder :
   conditions des objets « PA < 12 », etc.). Option dans la demande : nombre d'exos autorisés et types.
 - Jets forgemagés éditables à la main (overmax raisonnable, plafonds par stat à documenter).

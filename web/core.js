@@ -3,7 +3,7 @@
 (function (root) {
   const M = {
     PARCHO: 100, BASE_PER_PA: 11.0, PA_PER_CAST: 3.5, SPELL_CRIT: 15, CRIT_BASE_BONUS: 0.2,
-    PM_BONUS: 0.08, PM_CAP: 7, RES_CAP: 50, HIT_REF: 400, K_RPOU: 0.5, K_RCRI: 0.5,
+    PM_BONUS: 0.08, PM_CAP: 6, RES_CAP: 50, HIT_REF: 400, K_RPOU: 0.5, K_RCRI: 0.5,
   };
   const EL = { Terre: ['for', 'doT'], Feu: ['int', 'doF'], Eau: ['cha', 'doE'], Air: ['agi', 'doA'] };
   const COND_STAT = { PA: 'pa', PM: 'pm', Force: 'for', Intelligence: 'int', Chance: 'cha', 'Agilité': 'agi', 'Vitalité': 'vit', Sagesse: 'sag' };
@@ -23,7 +23,7 @@
   // Requête : { level, elements:[...], cells, mode:'pvp'|'pvm', goal:'bal'|'dmg'|'ehp'|'sag'|'pp',
   //             w, minpa, minpm, minpo, exo, roll, rare, excluded:[ids],
   //             parcho:{stat:0..100} (100 par défaut), base:{stat:valeur} ou null (= répartition auto),
-  //             xpa, xpm, xpo : exos ajoutés à la main }
+  //             exos : 'auto' (choisis par l'optimiseur) | 'none' | 'main' (xpa, xpm, xpo : 0 ou 1) }
   const CARACS = ['vit', 'sag', 'for', 'int', 'cha', 'agi'];
   const totalPoints = R => 5 * (R.level - 1);
   function statCost(k, v) { // points de caractéristique pour obtenir v dans la stat
@@ -53,12 +53,60 @@
     b.pa = R.level >= 100 ? 7 : 6; b.pm = 3;
     const P = pointsBase(R);
     for (const k of CARACS) b[k] = parchoOf(R, k) + P[k];
-    b.pa += R.xpa || 0; b.pm += R.xpm || 0; b.po = (b.po || 0) + (R.xpo || 0);
     return b;
   }
   const itemVal = (e, roll) => roll === 'avg' ? Math.round((e[1] + e[2]) / 2) : e[2];
 
-  function totals(db, items, R, gelanoId) {
+  // ---------- exos (forgemagie exotique) ----------
+  // Règles : seuls 1 PA, 1 PM et 1 PO exotiques comptent ; un exo par objet ; l'objet ne doit pas déjà
+  // avoir la stat ; objets forgemageables seulement. Plafonds du personnage : 12 PA, 6 PM, 6 PO.
+  const CAP = { pa: 12, pm: 6, po: 6 };
+  const EXO = ['pa', 'pm', 'po'];
+  const FORGE = new Set(['hat', 'cape', 'amu', 'belt', 'boots', 'ring', 'weapon', 'shield']);
+  const NOEXO = { pa: 0, pm: 0, po: 0 };
+  // ordre d'essai : le plus d'exos d'abord, PA avant PM avant PO
+  const EXO_SETS = [[1, 1, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]]
+    .map(([pa, pm, po]) => ({ pa, pm, po }));
+  const canExo = (it, k) => FORGE.has(it.slot) && !it.fx.some(e => e[0] === k);
+  // objet qui porte chaque exo demandé (un objet différent par exo), ou null si impossible
+  function exoAssign(items, want) {
+    const need = EXO.filter(k => want[k]), out = {}, used = new Set();
+    const go = j => {
+      if (j === need.length) return true;
+      for (const it of items) if (!used.has(it.id) && canExo(it, need[j])) {
+        used.add(it.id); out[need[j]] = it.id;
+        if (go(j + 1)) return true;
+        used.delete(it.id);
+      }
+      return false;
+    };
+    return go(0) ? out : null;
+  }
+  // faisable ? (condition de Hall : pour chaque groupe de types, assez d'objets qui peuvent en porter un)
+  function exoFeasible(masks, x) {
+    const want = (x.pa ? 1 : 0) | (x.pm ? 2 : 0) | (x.po ? 4 : 0);
+    for (let S = 1; S < 8; S++) {
+      if ((S & want) !== S) continue;
+      const need = (S & 1) + (S >> 1 & 1) + (S >> 2 & 1);
+      let n = 0;
+      for (const m of masks) if (m & S) n++;
+      if (n < need) return false;
+    }
+    return true;
+  }
+  const exoMask = it => !FORGE.has(it.slot) ? 0 : EXO.reduce((m, k, j) => m | (it.fx.some(e => e[0] === k) ? 0 : 1 << j), 0);
+  const condHasPaPm = n => !n ? false : (n[0] === 'and' || n[0] === 'or') ? n[1].some(condHasPaPm) : n[0] === 'PA' || n[0] === 'PM';
+  // exos à essayer pour ce stuff
+  function exoCandidates(items, R) {
+    const mode = R.exos || 'auto';
+    if (mode === 'none') return [NOEXO];
+    if (mode === 'main') return [{ pa: R.xpa ? 1 : 0, pm: R.xpm ? 1 : 0, po: R.xpo ? 1 : 0 }];
+    const masks = items.map(exoMask);
+    return EXO_SETS.filter(x => exoFeasible(masks, x));
+  }
+  const maximal = ok => ok.filter(x => !ok.some(y => y !== x && EXO.every(k => y[k] >= x[k])));
+
+  function totals(db, items, R, exo = NOEXO) {
     const t = baseStats(db.stats, R);
     for (const it of items) for (const e of it.fx) t[e[0]] = (t[e[0]] || 0) + itemVal(e, R.roll);
     const counts = {};
@@ -69,7 +117,12 @@
       if (b) for (const [code, v] of b) t[code] = (t[code] || 0) + v;
       setbonus += Math.max(0, c - 1);
     }
-    if (R.exo && items.some(i => i.id === gelanoId)) t.pm += 1;
+    const over = {};
+    for (const k of EXO) {
+      t[k] = (t[k] || 0) + (exo[k] || 0);
+      if (t[k] > CAP[k]) { over[k] = t[k] - CAP[k]; t[k] = CAP[k]; }
+    }
+    t._exo = exo; t._over = over;
     t._level = R.level; t._hp = 50 + 5 * R.level + t.vit; t._setbonus = setbonus; t._sets = counts;
     return t;
   }
@@ -100,6 +153,8 @@
 
   function errors(items, t, R) {
     const errs = [], by = {};
+    if (t._exo && EXO.some(k => t._exo[k]) && !exoAssign(items, t._exo))
+      errs.push(`Exos ${EXO.filter(k => t._exo[k]).map(k => k.toUpperCase()).join(' + ')} : pas assez d'objets pour les porter (un exo par objet, sur un objet qui n'a pas déjà la stat)`);
     for (const it of items) {
       (by[it.slot] = by[it.slot] || []).push(it);
       if (it.cond && !condOk(it.cond, t)) errs.push(`${it.n} : condition ${condText(it.cond)} non remplie`);
@@ -326,14 +381,36 @@
   const SLOTKEYS = [['hat', 'hat'], ['cape', 'cape'], ['amu', 'amu'], ['belt', 'belt'], ['ring1', 'ring'], ['ring2', 'ring'], ['boots', 'boots'],
     ['weapon', 'weapon'], ['shield', 'shield'], ['pet', 'pet'], ['d1', 'dofus'], ['d2', 'dofus'], ['d3', 'dofus'], ['d4', 'dofus'], ['d5', 'dofus'], ['d6', 'dofus']];
 
-  function makeEval(db, R, gelanoId, BY) {
-    return (eq, refs) => {
-      const its = Object.values(eq).filter(Boolean).map(id => BY[id]);
-      const t = totals(db, its, R, gelanoId);
-      const errs = errors(its, t, R);
-      const sc = score(t, R);
-      return { its, t, sc, errs, obj: objective(sc, t, errs, R, refs) };
+  // évalue un stuff en choisissant les meilleurs exos ; exo = {pa,pm,po} retenus, carry = objet qui porte chacun
+  function evalStuff(db, its, R, refs) {
+    // le score ne baisse jamais avec un exo de plus : on essaie d'abord les ensembles maximaux ;
+    // les autres seulement si une condition d'objet (PA/PM) n'est pas remplie
+    let best = null;
+    const all = exoCandidates(its, R);
+    const tryAll = list => {
+      for (const exo of list) {
+        const t = totals(db, its, R, exo);
+        const errs = errors(its, t, R);
+        const sc = score(t, R);
+        const obj = objective(sc, t, errs, R, refs);
+        if (!best || obj > best.obj + 1e-12) best = { its, t, sc, errs, obj, exo };
+      }
     };
+    const top = maximal(all);
+    tryAll(top);
+    if (all.length > top.length && its.some(it => condHasPaPm(it.cond) && !condOk(it.cond, best.t))) {
+      best = null; tryAll(all);
+    }
+    // un exo qui dépasse le plafond ne sert à rien : on le retire (totaux et score inchangés)
+    if ((R.exos || 'auto') === 'auto' && EXO.some(k => best.exo[k] && best.t._over[k])) {
+      const exo = Object.fromEntries(EXO.map(k => [k, best.exo[k] && !best.t._over[k] ? 1 : 0]));
+      best.exo = exo; best.t = totals(db, its, R, exo);
+    }
+    best.carry = exoAssign(its, best.exo) || {};
+    return best;
+  }
+  function makeEval(db, R, _unused, BY) {
+    return (eq, refs) => evalStuff(db, Object.values(eq).filter(Boolean).map(id => BY[id]), R, refs);
   }
 
   function pool(db, R) {
@@ -430,7 +507,7 @@
   // Optimisation complète : références dégâts/survie, puis objectif demandé, plusieurs départs.
   async function optimize(db, R, opts = {}) {
     const BY = opts.BY || Object.fromEntries(db.items.map(i => [i.id, i]));
-    const gel = db.items.find(i => i.n === 'Gelano').id;
+    const gel = null;
     const P = pool(db, R);
     const ctx = { ev: makeEval(db, R, gel, BY), P, setMoves: buildSetMoves(db, P), tick: opts.tick, pairK: opts.pairK ?? 6 };
     const say = opts.progress || (() => { });
@@ -470,6 +547,6 @@
     return { eq: res.eq, refs, ev: fin };
   }
 
-  root.Core = { H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
+  root.Core = { CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -12,13 +12,12 @@ const SPELLS = JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'spells.json'),
 C.setSpells(SPELLS);
 const CLASSES = DB.classes.map(c => c.id);
 const BY = Object.fromEntries(DB.items.map(i => [i.id, i]));
-const GEL = DB.items.find(i => i.n === 'Gelano').id;
 
 let seed = 12345;
 const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 const pick = a => a[Math.floor(rnd() * a.length)];
 const ELS = ['Terre', 'Feu', 'Eau', 'Air'];
-const baseReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 0, minpm: 0, minpo: -99, exo: true, roll: 'max', rare: false, excluded: [] });
+const baseReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 0, minpm: 0, minpo: -99, exos: 'auto', roll: 'max', rare: false, excluded: [] });
 
 function randomReq() {
   const R = baseReq();
@@ -26,11 +25,11 @@ function randomReq() {
   R.cls = pick(CLASSES); R.model = rnd() < 0.25 ? 'generique' : 'sorts';
   R.elements = ELS.filter(() => rnd() < 0.4); if (!R.elements.length) R.elements = [pick(ELS)];
   R.cells = pick([0, 4, 8]); R.mode = pick(['pvp', 'pvm']); R.goal = pick(['bal', 'dmg', 'ehp', 'sag', 'pp']);
-  R.w = pick([0.3, 0.5, 0.7]); R.roll = pick(['max', 'avg']); R.exo = rnd() < 0.5;
+  R.w = pick([0.3, 0.5, 0.7]); R.roll = pick(['max', 'avg']); R.exos = pick(['auto', 'auto', 'none', 'main']);
   R.minpa = pick([0, 10, 11, 12]); R.minpm = pick([0, 5, 6]); R.minpo = pick([-99, 0, 2]);
   if (rnd() < 0.5) R.parcho = Object.fromEntries(C.CARACS.map(k => [k, pick([0, 37, 100])]));
   if (rnd() < 0.5) R.base = Object.fromEntries(C.CARACS.map(k => [k, Math.floor(rnd() * 300)]));
-  if (rnd() < 0.4) { R.xpa = pick([0, 1, 2]); R.xpm = pick([0, 1]); R.xpo = pick([0, 1, 2]); }
+  if (R.exos === 'main') { R.xpa = pick([0, 1]); R.xpm = pick([0, 1]); R.xpo = pick([0, 1]); }
   return R;
 }
 function randomStuff(R) {
@@ -52,8 +51,8 @@ const KEYS = ['pa', 'pm', 'po', 'vit', 'sag', 'for', 'int', 'cha', 'agi', 'pui',
 const refs = { dmg: 3000, ehp: 7000 };
 const js = cases.map(({ R, ids }) => {
   const its = ids.map(id => BY[id]);
-  const t = C.totals(DB, its, R, GEL), sc = C.score(t, R), errs = C.errors(its, t, R);
-  return { obj: C.objective(sc, t, errs, R, refs), dmg: sc.dmg, ehp: sc.ehp, t: Object.fromEntries(KEYS.map(k => [k, t[k] || 0])) };
+  const { t, sc, obj, exo } = C.evalStuff(DB, its, R, refs);
+  return { obj, dmg: sc.dmg, ehp: sc.ehp, exo, t: Object.fromEntries(KEYS.map(k => [k, t[k] || 0])) };
 });
 
 const tmp = path.join(os.tmpdir(), 'parity_cases.json');
@@ -66,6 +65,7 @@ js.forEach((a, i) => {
   const gap = Math.abs(a.obj - b.obj);
   worst = Math.max(worst, gap);
   const tdiff = KEYS.filter(k => a.t[k] !== b.t[k]);
+  if (C.EXO.some(k => a.exo[k] !== b.exo[k])) tdiff.push('exos');
   if (gap > 0.05 || tdiff.length || Math.abs(a.dmg - b.dmg) > 1 || Math.abs(a.ehp - b.ehp) > 1) {
     if (bad++ < 5) console.log('Écart cas', i, { js: a.obj, py: b.obj, stats: tdiff.map(k => `${k} ${a.t[k]}/${b.t[k]}`) });
   }
@@ -75,12 +75,12 @@ console.log(`Parité JS/Python : ${cases.length} cas (${nSp} avec les sorts de l
 
 // Chaque objet seul sur un stuff vide : les totaux bougent exactement de ses valeurs.
 let itemBad = 0;
-const R0 = Object.assign(baseReq(), { level: 200 });
+const R0 = Object.assign(baseReq(), { level: 200, exos: 'none' });
 for (const roll of ['max', 'avg']) {
   R0.roll = roll;
-  const empty = C.totals(DB, [], R0, GEL);
+  const empty = C.totals(DB, [], R0);
   for (const it of DB.items) {
-    const t = C.totals(DB, [it], R0, -1);
+    const t = C.totals(DB, [it], R0);
     const want = {};
     for (const e of it.fx) want[e[0]] = (want[e[0]] || 0) + (roll === 'avg' ? Math.round((e[1] + e[2]) / 2) : e[2]);
     for (const k of new Set([...Object.keys(want), ...Object.keys(empty).filter(k => !k.startsWith('_'))])) {
@@ -89,5 +89,16 @@ for (const roll of ['max', 'avg']) {
     if (t._hp - empty._hp !== (want.vit || 0)) { if (itemBad++ < 5) console.log('Objet', it.n, 'PV'); }
   }
 }
+// Exos : chaque type ajouté seul sur un objet qui peut le porter donne exactement +1 (sous les plafonds)
+let exoBad = 0, exoN = 0;
+for (const it of DB.items.filter(i => C.FORGE.has(i.slot) && !i.cond).slice(0, 400)) for (const k of C.EXO) {
+  if (!C.canExo(it, k)) continue;
+  const R1 = Object.assign(baseReq(), { level: 200, exos: 'main', xpa: k === 'pa' ? 1 : 0, xpm: k === 'pm' ? 1 : 0, xpo: k === 'po' ? 1 : 0 });
+  const a = C.evalStuff(DB, [it], Object.assign({}, R1, { exos: 'none' }), refs).t, b = C.evalStuff(DB, [it], R1, refs);
+  exoN++;
+  if (b.errs.length || b.t[k] - a[k] !== (a[k] < C.CAP[k] ? 1 : 0)) { if (exoBad++ < 5) console.log('Exo', it.n, k, b.errs); }
+}
+console.log(`Exos seuls : ${exoN} essais, ${exoBad} écart(s).`);
+itemBad += exoBad;
 console.log(`Objets seuls : ${DB.items.length} objets × 2 jets, ${itemBad} écart(s).`);
 process.exit(bad || itemBad ? 1 : 0);

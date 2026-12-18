@@ -2,7 +2,8 @@
 
 Usage : python3 reqsolve.py demande.json > solution.json
 Demande : { cls, level, elements:[...], cells, mode:'pvp'|'pvm', goal:'bal'|'dmg'|'ehp'|'sag'|'pp',
-            w, minpa, minpm, minpo, exo, roll, rare, excluded:[ids] }
+            w, minpa, minpm, minpo, exos, xpa, xpm, xpo, roll, rare, excluded:[ids] }
+exos : 'auto' (choisis par le solveur) | 'none' | 'main' (xpa, xpm, xpo : 0 ou 1).
 Formules identiques à site/core.js. Étapes : dégâts max et survie max (références), puis
 l'objectif demandé, résolu exactement par CP-SAT sur une linéarisation recentrée deux fois,
 puis affiné sur le score réel par recherche locale.
@@ -16,9 +17,8 @@ ITEMS = {i['id']: i for i in DB['items']}
 SETS = {int(k): v for k, v in DB['sets'].items()}
 _SP = os.path.join(ROOT, 'web', 'spells.json')
 SPELLS = json.load(open(_SP, encoding='utf-8')) if os.path.exists(_SP) else None
-GEL = next(i['id'] for i in DB['items'] if i['n'] == 'Gelano')
 M = dict(PARCHO=100, BASE_PER_PA=11.0, PA_PER_CAST=3.5, SPELL_CRIT=15, CRIT_BASE_BONUS=0.2,
-         PM_BONUS=0.08, PM_CAP=7, RES_CAP=50, HIT_REF=400, K_RPOU=0.5, K_RCRI=0.5)
+         PM_BONUS=0.08, PM_CAP=6, RES_CAP=50, HIT_REF=400, K_RPOU=0.5, K_RCRI=0.5)
 EL = {'Terre': ('for', 'doT'), 'Feu': ('int', 'doF'), 'Eau': ('cha', 'doE'), 'Air': ('agi', 'doA')}
 COND = {'PA': 'pa', 'PM': 'pm', 'Force': 'for', 'Intelligence': 'int', 'Chance': 'cha', 'Agilité': 'agi',
         'Vitalité': 'vit', 'Sagesse': 'sag'}
@@ -74,9 +74,6 @@ def base(R):
     P = points_base(R)
     for k in CARACS:
         b[k] = parcho_of(R, k) + P[k]
-    b['pa'] += int(R.get('xpa') or 0)
-    b['pm'] += int(R.get('xpm') or 0)
-    b['po'] = b.get('po', 0) + int(R.get('xpo') or 0)
     return b
 
 
@@ -85,7 +82,77 @@ def ival(e, roll):
     return math.floor((e[1] + e[2]) / 2 + 0.5) if roll == 'avg' else e[2]
 
 
-def totals(ids, R):
+# ---------- exos (même règles que web/core.js) ----------
+CAP = {'pa': 12, 'pm': 6, 'po': 6}
+EXO = ('pa', 'pm', 'po')
+FORGE = {'hat', 'cape', 'amu', 'belt', 'boots', 'ring', 'weapon', 'shield'}
+NOEXO = {'pa': 0, 'pm': 0, 'po': 0}
+EXO_SETS = [dict(pa=a, pm=b, po=c) for a, b, c in
+            ((1, 1, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1), (1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, 0))]
+
+
+def can_exo(it, k):
+    return it['slot'] in FORGE and not any(e[0] == k for e in it['fx'])
+
+
+def exo_assign(ids, want):
+    need = [k for k in EXO if want.get(k)]
+    out, used = {}, set()
+
+    def go(j):
+        if j == len(need):
+            return True
+        for i in ids:
+            if i not in used and can_exo(ITEMS[i], need[j]):
+                used.add(i)
+                out[need[j]] = i
+                if go(j + 1):
+                    return True
+                used.discard(i)
+        return False
+    return out if go(0) else None
+
+
+def exo_mask(it):
+    if it['slot'] not in FORGE:
+        return 0
+    return sum(1 << j for j, k in enumerate(EXO) if not any(e[0] == k for e in it['fx']))
+
+
+def exo_feasible(masks, x):
+    want = (1 if x['pa'] else 0) | (2 if x['pm'] else 0) | (4 if x['po'] else 0)
+    for S in range(1, 8):
+        if S & want != S:
+            continue
+        need = (S & 1) + (S >> 1 & 1) + (S >> 2 & 1)
+        if sum(1 for m in masks if m & S) < need:
+            return False
+    return True
+
+
+def maximal(ok):
+    return [x for x in ok if not any(y is not x and all(y[k] >= x[k] for k in EXO) for y in ok)]
+
+
+def cond_pa_pm(n):
+    if not n:
+        return False
+    if n[0] in ('and', 'or'):
+        return any(cond_pa_pm(c) for c in n[1])
+    return n[0] in ('PA', 'PM')
+
+
+def exo_candidates(ids, R):
+    mode = R.get('exos') or 'auto'
+    if mode == 'none':
+        return [NOEXO]
+    if mode == 'main':
+        return [dict(pa=1 if R.get('xpa') else 0, pm=1 if R.get('xpm') else 0, po=1 if R.get('xpo') else 0)]
+    masks = [exo_mask(ITEMS[i]) for i in ids]
+    return [x for x in EXO_SETS if exo_feasible(masks, x)]
+
+
+def totals(ids, R, exo=NOEXO):
     t = base(R)
     its = [ITEMS[i] for i in ids]
     for it in its:
@@ -100,8 +167,14 @@ def totals(ids, R):
         for code, v in SETS[s]['b'].get(str(c), []):
             t[code] = t.get(code, 0) + v
         sb += max(0, c - 1)
-    if R['exo'] and GEL in ids:
-        t['pm'] += 1
+    over = {}
+    for k in EXO:
+        t[k] = t.get(k, 0) + exo.get(k, 0)
+        if t[k] > CAP[k]:
+            over[k] = t[k] - CAP[k]
+            t[k] = CAP[k]
+    t['_exo'] = exo
+    t['_over'] = over
     t['_sb'] = sb
     return t
 
@@ -134,6 +207,9 @@ def usable(n):
 
 def errors(ids, t, R):
     errs, by = [], {}
+    ex = t.get('_exo') or NOEXO
+    if any(ex.get(k) for k in EXO) and exo_assign(ids, ex) is None:
+        errs.append('exos')
     for i in ids:
         it = ITEMS[i]
         by.setdefault(it['slot'], []).append(i)
@@ -309,7 +385,30 @@ def score(t, R):
 
 
 def objective(ids, R, goal, refs):
-    t = totals(ids, R)
+    """Valeur d'un stuff avec les meilleurs exos possibles (même choix que evalStuff en JS)."""
+    allc = exo_candidates(ids, R)
+
+    def try_all(lst):
+        best = None
+        for exo in lst:
+            r = objective1(ids, R, goal, refs, exo)
+            if best is None or r[0] > best[0] + 1e-12:
+                best = r
+        return best
+    top = maximal(allc)
+    best = try_all(top)
+    if len(allc) > len(top) and any(cond_pa_pm(ITEMS[i].get('cond')) and not cond_ok(ITEMS[i].get('cond'), best[2])
+                                    for i in ids):
+        best = try_all(allc)
+    t = best[2]
+    if (R.get('exos') or 'auto') == 'auto' and any(t['_exo'][k] and t['_over'].get(k) for k in EXO):
+        exo = {k: 1 if t['_exo'][k] and not t['_over'].get(k) else 0 for k in EXO}
+        best = (best[0], best[1], totals(ids, R, exo), best[3])
+    return best
+
+
+def objective1(ids, R, goal, refs, exo):
+    t = totals(ids, R, exo)
     sc = score(t, R)
     errs = errors(ids, t, R)
     pen = len(errs) * 5 + max(0, R['minpa'] - t['pa']) * 3 + max(0, R['minpm'] - t['pm']) * 3 \
@@ -359,8 +458,6 @@ def cp_solve(R, goal, refs, lin, tl=60):
             v = ival(e, R['roll'])
             if v:
                 ex[e[0]].append((v, x[it['id']]))
-    if R['exo'] and GEL in x:
-        ex['pm'].append((1, x[GEL]))
     sbt = []
     for sid, s in SETS.items():
         mem = [i for i in s['items'] if i in x]
@@ -378,6 +475,23 @@ def cp_solve(R, goal, refs, lin, tl=60):
         sbt.append(es)
     SB = sum(sbt) if sbt else 0
     T = {k: b.get(k, 0) + sum(v * var for v, var in ex[k]) for k in DB['stats']}
+    # exos : un PA, un PM, un PO au plus, chacun sur un objet forgemageable distinct qui n'a pas la stat
+    # (condition de Hall sur chaque groupe de types), puis plafonds 12 PA / 6 PM / 6 PO
+    mode = R.get('exos') or 'auto'
+    if mode == 'auto':
+        e = {k: m.NewBoolVar('') for k in EXO}
+    else:
+        e = {k: (1 if mode == 'main' and R.get('x' + k) else 0) for k in EXO}
+    for n in range(1, 8):
+        S = [k for j, k in enumerate(EXO) if n >> j & 1]
+        el = [x[it['id']] for it in P if any(can_exo(it, k) for k in S)]
+        m.Add(sum(e[k] for k in S) <= sum(el))
+    for k in EXO:
+        raw = m.NewIntVar(-200, 200, '')
+        m.Add(raw == T[k] + e[k])
+        eff = m.NewIntVar(-200, CAP[k], '')
+        m.AddMinEquality(eff, [raw, m.NewConstant(CAP[k])])
+        T[k] = eff
 
     def enforce(n, lit):
         if n[0] in ('and', 'or'):
@@ -471,7 +585,7 @@ def start_point(R):
 
 
 def lin_point(ids, R):
-    t = totals(ids, R)
+    t = objective(ids, R, R['goal'], (3000, 7000))[2]
     r = sum(min(50, t[k]) for k in RES) / 500
     f = sum(t[k] for k in FIX) / 5 / M['HIT_REF']
     return (t, 50 + 5 * R['level'] + t['vit'], min(0.6, max(0, r + f)))
@@ -527,7 +641,7 @@ def run_goal(R, goal, refs, log):
 
 
 def solve_request(R, log=lambda s: None):
-    R = dict(dict(cells=4, mode='pvp', goal='bal', w=0.5, minpa=0, minpm=0, minpo=-99, exo=True, roll='max',
+    R = dict(dict(cells=4, mode='pvp', goal='bal', w=0.5, minpa=0, minpm=0, minpo=-99, exos='auto', roll='max',
                   rare=True, excluded=[], cls=8, model='sorts'), **R)
     t0 = time.time()
     if R['goal'] in ('bal',):
@@ -535,7 +649,7 @@ def solve_request(R, log=lambda s: None):
         e_ids, _, _ = run_goal(R, 'ehp', (3000, 7000), log)
         if d_ids is None:
             return {'status': 'infaisable', 'message': 'Aucun stuff ne respecte ces contraintes (PA, PM, PO).'}
-        refs = (score(totals(d_ids, R), R)['dmg'], score(totals(e_ids, R), R)['ehp'])
+        refs = (objective(d_ids, R, 'dmg', (3000, 7000))[1]['dmg'], objective(e_ids, R, 'ehp', (3000, 7000))[1]['ehp'])
     else:
         refs = (3000, 7000)
     ids, o, st = run_goal(R, R['goal'], refs, log)
@@ -544,7 +658,8 @@ def solve_request(R, log=lambda s: None):
     obj, sc, t, errs = objective(ids, R, R['goal'], refs)
     return {'status': st, 'items': ids, 'names': [ITEMS[i]['n'] for i in ids], 'refs': {'dmg': refs[0], 'ehp': refs[1]},
             'score': {k: round(v, 1) for k, v in sc.items()}, 'obj': round(obj, 4), 'pa': t['pa'], 'pm': t['pm'],
-            'po': t['po'], 'errors': errs, 'secs': round(time.time() - t0, 1)}
+            'po': t['po'], 'exos': {k: v for k, v in (exo_assign(ids, t['_exo']) or {}).items()},
+            'errors': errs, 'secs': round(time.time() - t0, 1)}
 
 
 if __name__ == '__main__':

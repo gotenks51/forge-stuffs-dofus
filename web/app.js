@@ -17,14 +17,14 @@ const MODES = [['pvp', 'PvP'], ['pvm', 'PvM']];
 const PUSHES = [[0, 'Aucun'], [4, 'Un peu'], [8, 'Beaucoup']];
 const SHOW = ['pa', 'pm', 'po', 'vit', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doT', 'doF', 'doE', 'doA', 'cri', 'doCri', 'doPou', 'sag', 'pp', 'ini', 'tac', 'fui', 'retPA', 'retPM', 'esqPA', 'esqPM', 'rPou', 'rCri', 'invo', 'soin'];
 
-let DB, BY, PRESETS = [], GEL, CLS = {};
+let DB, BY, PRESETS = [], CLS = {};
 let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, exo: true, roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 } });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 } });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
-const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.exo, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0]);
+const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0]);
 const refs = () => refsBySig[sig(S.req)];
 
 let ROWS = 46;
@@ -43,13 +43,10 @@ const GHOST_NAMES = { hat: 'Coiffe du Bouftou', cape: 'Cape du Tofu', amu: 'Amul
 let GHOST = {};
 const items = (eq = S.eq) => Object.values(eq).filter(Boolean).map(id => BY[id]).filter(Boolean);
 function evaluate(eq, R = S.req) {
-  const its = items(eq);
-  const t = C.totals(DB, its, R, GEL);
-  const sc = C.score(t, R);
-  const errs = C.errors(its, t, R);
   const rf = refsBySig[sig(R)];
-  const obj = C.objective(sc, t, errs, R, rf || { dmg: 3000, ehp: 7000 });
-  return { its, t, sc, errs, obj, known: !!rf };
+  const ev = C.evalStuff(DB, items(eq), R, rf || { dmg: 3000, ehp: 7000 });
+  ev.known = !!rf;
+  return ev;
 }
 const setStatus = m => { $('status').textContent = m; };
 const setProg = m => { $('prog').textContent = m; };
@@ -67,7 +64,8 @@ function renderReq() {
   $('pushes').innerHTML = PUSHES.map(([v, n]) => `<button class="chip" data-push="${v}" aria-pressed="${+R.cells === v}"><img src="img/stats/dmgPoussee.png" alt="">${n}</button>`).join('');
   $('goals').innerHTML = GOALS.map(([k, n, ic]) => `<button class="chip" data-goal="${k}" aria-pressed="${R.goal === k}"><img src="img/stats/${ic}.png" alt="">${n}</button>`).join('');
   for (const k of ['minpa', 'minpm', 'minpo', 'w', 'roll']) $(k).value = R[k];
-  $('exo').checked = R.exo; $('rare').checked = R.rare;
+  $('rare').checked = R.rare;
+  $('exos').innerHTML = EXOS.map(([k, n]) => `<button class="chip" data-exos="${k}" aria-pressed="${(R.exos || 'auto') === k}">${n}</button>`).join('');
   $('excl').innerHTML = R.excluded.length ? R.excluded.map(id => `<button data-unex="${id}">${esc(BY[id] ? BY[id].n : id)} ✕</button>`).join('') : '<span style="font-size:13px;color:#cfe0c9">Aucun</span>';
   $('bname').value = S.name;
 }
@@ -96,6 +94,7 @@ const BOXES = {
   sRes: [['fN', 'rN'], ['fT', 'rT'], ['fF', 'rF'], ['fE', 'rE'], ['fA', 'rA'], ['rCri', 'rPou'], ['rMel', 'rDist']],
 };
 const XO = { pa: 'xpa', pm: 'xpm', po: 'xpo' };
+const EXOS = [['auto', 'Choisis par l\'optimiseur'], ['none', 'Sans exo'], ['main', 'À la main']];
 const CAR_ROWS = [['vit', null], ['sag', null], ['for', 'terre'], ['int', 'feu'], ['cha', 'eau'], ['agi', 'air']];
 let openStat = null;
 
@@ -104,7 +103,12 @@ function slotBtn(key, ev, area) {
   const it = BY[S.eq[key]];
   const bad = it && ((it.cond && !C.condOk(it.cond, ev.t)) || it.lvl > S.req.level);
   return `<button class="slot ${bad ? 'bad' : ''}" style="grid-area:${area}" data-slot="${key}"${it ? ` data-tip="${it.id}"` : ''} aria-pressed="${picking === key && sheetOpen()}" aria-label="${esc(label)}${it ? ' : ' + esc(it.n) : ' (vide)'}" title="${esc(it ? it.n : label)}">
-    ${it ? icon(it, 56) + `<span class="lv">${it.lvl}</span>` : icon(GHOST[type], 56, 'ghost')}</button>`;
+    ${it ? icon(it, 56) + `<span class="lv">${it.lvl}</span>` + exoBadge(it, ev) : icon(GHOST[type], 56, 'ghost')}</button>`;
+}
+const exoOf = (it, ev) => C.EXO.filter(k => ev.exo && ev.exo[k] && ev.carry && ev.carry[k] === it.id);
+function exoBadge(it, ev) {
+  const x = exoOf(it, ev);
+  return x.length ? `<span class="exb" title="Exo ${x[0].toUpperCase()} (forgemagie)">${x[0].toUpperCase()}</span>` : '';
 }
 function breakdown(k, ev) {
   const R = S.req, rows = [], t = ev.t;
@@ -121,8 +125,8 @@ function breakdown(k, ev) {
   }
   for (const it of ev.its) for (const e of it.fx) if (e[0] === k) rows.push([it.n, e[2] === e[1] || R.roll !== 'avg' ? e[2] : Math.round((e[1] + e[2]) / 2)]);
   for (const [sid, c] of Object.entries(t._sets)) for (const [code, v] of (DB.sets[sid].b[String(c)] || [])) if (code === k) rows.push([`Bonus ${DB.sets[sid].n} (${c} objets)`, v]);
-  if (k === 'pm' && R.exo && ev.its.some(i => i.id === GEL)) rows.push(['Exo PM du Gelano', 1]);
-  if (XO[k] && R[XO[k]]) rows.push([`Exos ${k.toUpperCase()} (forgemagie, ajoutés à la main)`, R[XO[k]]]);
+  if (ev.exo && ev.exo[k]) rows.push([`Exo ${k.toUpperCase()} (forgemagie)${ev.carry[k] ? ' sur ' + BY[ev.carry[k]].n : ''}${R.exos === 'main' ? ', réglé à la main' : ''}`, 1]);
+  if (t._over && t._over[k]) rows.push([`Plafond du jeu : ${C.CAP[k]} ${k.toUpperCase()} au maximum`, -t._over[k]]);
   return [rows, t[k]];
 }
 function srcHtml(k, ev) {
@@ -132,7 +136,8 @@ function srcHtml(k, ev) {
 function statRow(k, ev) {
   if (!k) return '<span></span>';
   const v = k === '_hp' ? ev.t._hp : ev.t[k] || 0;
-  const xo = XO[k] ? `<button class="xo ${S.req[XO[k]] ? 'on' : ''}" data-xo="${XO[k]}" aria-label="Exos ${k.toUpperCase()} ajoutés à la main : ${S.req[XO[k]] || 0}. Touche pour changer." title="Exos ${k.toUpperCase()} (forgemagie)">+${S.req[XO[k]] || 0}</button>` : '';
+  const on = ev.exo && ev.exo[k];
+  const xo = XO[k] ? `<button class="xo ${on ? 'on' : ''}" data-xo="${k}" aria-label="Exo ${k.toUpperCase()} : ${on ? 'oui' : 'non'}. Touche pour le régler à la main." title="Exo ${k.toUpperCase()} (forgemagie)">${on ? '+1' : '+0'}</button>` : '';
   return `<div style="display:flex;align-items:center;gap:4px"><button class="sr ${v ? '' : 'zero'}" data-stat="${k}" aria-expanded="${openStat === k}" style="flex:1">
     <b class="${v < 0 ? 'neg' : ''}">${fmt(v)}</b>${si(k) || '<span></span>'}<span>${esc(SHORT[k] || LABEL[k])}</span></button>${xo}</div>`;
 }
@@ -308,7 +313,8 @@ function itemCard(it, ev, bare = false) {
     const v = used(e), span = e[1] !== e[2];
     return `<li class="${v < 0 ? 'neg' : ''}">${si(e[0])}<span>${fmt(v)} ${esc(LABEL[e[0]] || e[0])}</span>${span ? `<em title="Jet de l'objet (le calcul prend ${R.roll === 'avg' ? 'le jet moyen' : 'le jet parfait'})">${fmt(e[1])} à ${fmt(e[2])}</em>` : ''}</li>`;
   }).join('');
-  const other = (it.other || []).map(x => `<li class="oth">${esc(x)}</li>`).join('');
+  const other = (it.other || []).map(x => `<li class="oth">${esc(x)}</li>`).join('')
+    + exoOf(it, ev).map(k => `<li class="exo">${si(k)}<span>1 ${esc(LABEL[k] || k)}</span><em>exo (forgemagie)</em></li>`).join('');
   let weapon = '';
   if (it.w) {
     const w = it.w;
@@ -535,7 +541,12 @@ function bind() {
     const R = S.req, d = b.dataset;
     if (d.tab) setTab(d.tab);
     else if (d.pkind) { petKind = d.pkind; render(); $('plist').scrollTop = 0; }
-    else if (d.xo) { R[d.xo] = ((R[d.xo] || 0) + 1) % 4; render(); }
+    else if (d.xo) { // passe en réglage manuel en partant des exos actuels, puis bascule celui-ci
+      const cur = evaluate(S.eq).exo;
+      if (R.exos !== 'main') for (const k of C.EXO) R[XO[k]] = cur[k] ? 1 : 0;
+      R.exos = 'main'; R[XO[d.xo]] = R[XO[d.xo]] ? 0 : 1; renderReq(); render();
+    }
+    else if (d.exos) { R.exos = d.exos; renderReq(); render(); setStatus(d.exos === 'none' ? 'Exos retirés : relance une optimisation pour un stuff sans exo.' : d.exos === 'auto' ? 'Exos choisis par l\'optimiseur.' : 'Exos réglés à la main : touche +0/+1 à côté de PA, PM, Portée.'); }
     else if (d.pall != null) { R.parcho = Object.fromEntries(C.CARACS.map(k => [k, +d.pall])); render(); setStatus(`Parchemins à ${d.pall}.`); }
     else if (d.pmode) { R.base = d.pmode === 'man' ? C.autoBase(R) : null; render(); }
     else if (d.cls) { R.cls = +d.cls; renderReq(); render(); }
@@ -574,7 +585,6 @@ function bind() {
   for (const k of ['minpa', 'minpm', 'minpo']) $(k).onchange = () => { S.req[k] = +$(k).value; render(); };
   $('w').onchange = () => { S.req.w = +$('w').value; render(); };
   $('roll').onchange = () => { S.req.roll = $('roll').value; render(); };
-  $('exo').onchange = () => { S.req.exo = $('exo').checked; render(); };
   $('rare').onchange = () => { S.req.rare = $('rare').checked; render(); };
   $('opt').onclick = () => runOpt(false);
   $('improve').onclick = () => runOpt(true);
@@ -618,6 +628,7 @@ WIDE.addEventListener?.('change', placeSpells);
 async function start(data) {
   S = Object.assign(defaults(), data && data.S ? data.S : {});
   S.req = Object.assign(defReq(), S.req || {});
+  if (!S.req.exos) { S.req.exos = 'auto'; S.req.xpa = S.req.xpm = S.req.xpo = 0; } // anciennes sauvegardes
   if (!S.req.rareV) { S.req.rare = true; S.req.rareV = 1; } // kamas illimités : tous les Dofus autorisés par défaut
   picking = (data && data.picking) || 'hat';
   try {
@@ -633,7 +644,6 @@ async function start(data) {
   BY = Object.fromEntries(DB.items.map(i => [i.id, i]));
   ROWS = Math.floor(Math.max(...DB.items.map(i => i.ic ?? 0)) / 64) + 1;
   for (const [slot, n] of Object.entries(GHOST_NAMES)) GHOST[slot] = DB.items.find(i => i.n === n && i.ic != null) || DB.items.find(i => i.slot === slot && i.ic != null);
-  GEL = DB.items.find(i => i.n === 'Gelano').id;
   CLS = Object.fromEntries(DB.classes.map(c => [c.id, c.n]));
   if (!(data && data.S)) {
     const rec = PRESETS.find(p => p.recommended && p.element === 'Terre' && p.profile === 'hybride' && p.mode === 'bal');
