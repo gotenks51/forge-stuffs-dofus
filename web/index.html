@@ -102,35 +102,55 @@ header p{margin:6px 0 0;color:#cfe0c9;max-width:62ch}
 
 <style>
 main{max-width:1300px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:1000px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(min-width:1000px){main{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
 .card h2{font-size:22px;margin-bottom:10px}
-.head{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.head h2{margin:0}
-.doll{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.slot{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:12px;padding:6px 8px;background:var(--bg);min-height:60px;width:100%}
-.slot[aria-pressed=true]{border-color:var(--iop);box-shadow:inset 0 0 0 1px var(--iop)}
-.slot.bad{border-color:var(--bad)}
-.slot b{display:block;font-size:14px;line-height:1.2}
-.slot small{color:var(--mute);font-size:13px}
-.slot .ph{flex:none;width:44px;height:44px;border-radius:8px;background:var(--well);display:grid;place-items:center;color:var(--mute);font-family:"Bree Serif"}
-.dofus{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px}
-.dofus .slot{flex-direction:column;text-align:center;gap:4px;padding:6px 4px}
-.dofus .slot b{font-size:12.5px}
-.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.sub{font-size:13px;color:var(--mute);margin:14px 0 6px;font-weight:600}
-#bname{width:170px}
-#status{color:var(--mute);font-size:14px;margin:8px 0 0}
+.inv{--cls:#de3207;background:#2a1d12;border:3px solid #6b4a26;border-radius:18px;padding:14px;color:#f4ecda;box-shadow:inset 0 0 0 1px #8a6534}
+.inv .head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.inv h2{font-size:22px;color:#f4d9a0;margin:0}
+.inv #bname{background:#1b120a;border-color:#6b4a26;color:#f4ecda;width:min(220px,100%)}
+.doll{display:grid;grid-template-columns:72px minmax(0,1fr) 72px;gap:8px}
+.col{display:flex;flex-direction:column;gap:8px}
+.slot{position:relative;width:72px;height:72px;padding:0;display:grid;place-items:center;background:#1b120a;border:2px solid #8a6534;border-radius:12px;min-height:auto}
+.slot:hover{border-color:#e5b851}
+.slot[aria-pressed=true]{border-color:var(--iop);box-shadow:0 0 0 2px var(--iop)}
+.slot.bad{border-color:#ff6b5b}
+.slot .lb{font-size:11px;color:#b89a6a;line-height:1.1;text-align:center;padding:0 3px}
+.slot .ico{background-color:transparent}
+.slot .lv{position:absolute;right:3px;bottom:2px;font-size:10.5px;font-weight:800;color:#f4d9a0;background:#1b120acc;border-radius:5px;padding:0 3px}
+.hero{border-radius:14px;background:#1b120a;border:2px solid #6b4a26;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 6px;text-align:center;position:relative;overflow:hidden}
+.hero .ped{width:min(150px,80%);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--cls) 55%,#fff) 0%,var(--cls) 42%,#1b120a 72%)}
+.hero .ped img{width:68%;height:68%;filter:drop-shadow(0 4px 6px #0008)}
+.hero .nm{font-family:"Bree Serif";font-size:24px;color:#fff;line-height:1}
+.hero .lvl{font-size:13px;font-weight:800;background:var(--cls);color:#fff;border-radius:999px;padding:2px 12px}
+.hero .els{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.hero .els img{width:22px;height:22px}
+.hero .quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;font-size:13px;margin-top:4px;width:100%;max-width:220px}
+.hero .quick span{display:flex;align-items:center;gap:4px;justify-content:center}
+.hero .quick b{font-size:15px}
+.dof{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:10px}
+.dof .slot{width:100%;height:auto;aspect-ratio:1}
+.dofl{font-size:12px;color:#b89a6a;margin-top:12px;text-align:center}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.acts button{background:#3a2816;border-color:#8a6534;color:#f4ecda}
+.acts .pri{background:var(--iop);border-color:var(--iop);color:#fff;font-weight:800}
+#status{color:#d8c29a;font-size:14px;margin:10px 0 0}
+@media(max-width:380px){.doll{grid-template-columns:62px minmax(0,1fr) 62px}.slot{width:62px;height:62px}}
 </style>
 <main>
-<section class="card" aria-labelledby="h-stuff">
-  <div class="head"><h2 id="h-stuff">Le stuff</h2><input id="bname" aria-label="Nom du stuff"></div>
-  <div class="doll" id="doll"></div>
-  <div class="doll dofus" id="dofus"></div>
-  <div class="row">
-    <button id="improve">Améliorer ce stuff</button>
-    <button id="clear">Vider</button>
+<section class="inv" id="inv" aria-labelledby="h-stuff">
+  <div class="head"><h2 id="h-stuff">Équipement</h2><input id="bname" aria-label="Nom du stuff"></div>
+  <div class="doll">
+    <div class="col" id="colL"></div>
+    <div class="hero" id="hero"></div>
+    <div class="col" id="colR"></div>
+  </div>
+  <div class="dofl">Dofus et trophées</div>
+  <div class="dof" id="dofus"></div>
+  <div class="acts">
+    <button class="pri" id="improve">Améliorer ce stuff</button>
     <button id="undo" disabled>Annuler</button>
+    <button id="clear">Vider</button>
     <button id="save">Enregistrer</button>
     <button id="copy">Copier le code</button>
   </div>
@@ -138,67 +158,85 @@ main{max-width:1300px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-temp
 </section>
 
 <style>
-.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
 .big div{background:var(--bg);border-radius:12px;padding:10px}
 .big span{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--mute)}
-.big strong{font-family:"Bree Serif";font-size:clamp(19px,2.2vw,26px);line-height:1.15;white-space:nowrap}
+.big strong{font-family:"Bree Serif";font-size:clamp(20px,2.4vw,28px);line-height:1.15;white-space:nowrap}
 .big .hi strong{color:var(--iop-ink)}
 .bar{height:10px;border-radius:6px;background:var(--line);overflow:hidden;display:flex;margin:4px 0 2px}
 .bar i{display:block;height:100%}
-.res{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;text-align:center;font-size:13px}
-.res div{background:var(--bg);border-radius:10px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px}
-.res b{font-size:16px}
-.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px;font-size:14px}
-.stats div{display:flex;align-items:center;gap:6px;border-bottom:1px dotted var(--line);padding:4px 0}
-.stats span{flex:1}
-.stats b{font-variant-numeric:tabular-nums}
+.grp{margin-top:14px}
+.grp h3{font-size:16px;margin:0 0 6px;color:var(--iop-ink)}
+.st{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.st button{display:flex;align-items:center;gap:7px;width:100%;border:0;border-bottom:1px dotted var(--line);border-radius:0;background:none;padding:6px 2px;min-height:38px;text-align:left;font-size:14.5px}
+.st button span{flex:1}
+.st button b{font-variant-numeric:tabular-nums;font-size:15px}
+.st button[aria-expanded=true]{background:var(--bg)}
+.st .src{grid-column:1/-1;background:var(--bg);border-radius:10px;padding:8px 12px;margin:4px 0 8px;font-size:13.5px}
+.st .src div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.st .src .tot{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;font-weight:800}
+.res{display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr));gap:4px;text-align:center;font-size:14px;align-items:center}
+.res .h{display:flex;justify-content:center}
+.res .h img{width:24px;height:24px}
+.res .c{background:var(--bg);border-radius:8px;padding:5px 2px;font-weight:800;font-variant-numeric:tabular-nums}
+.res .r{font-size:12px;color:var(--mute);text-align:left}
 .neg{color:var(--bad)}
 .errs{color:var(--bad);font-size:14px;margin:8px 0 0;padding-left:18px}
 .sets{font-size:14px;margin:0;padding-left:18px}
-@media(max-width:420px){.big{grid-template-columns:repeat(2,minmax(0,1fr))}.res{gap:4px}.res b{font-size:14px}}
+.si{width:18px;height:18px}
 </style>
 <section class="card" aria-labelledby="h-tot">
   <h2 id="h-tot">Caractéristiques</h2>
   <div class="big" id="big"></div>
   <div id="split"></div>
-  <div class="sub">Résistances (% puis fixes)</div>
-  <div class="res" id="res"></div>
-  <div class="sub">Totaux</div>
-  <div class="stats" id="stats"></div>
-  <div class="sub">Panoplies actives</div>
-  <ul class="sets" id="sets"></ul>
   <ul class="errs" id="errs"></ul>
+  <p style="font-size:13px;color:var(--mute);margin:10px 0 0">Touche une stat pour voir d'où elle vient.</p>
+  <div id="stats"></div>
+  <div class="grp"><h3>Résistances</h3><div class="res" id="res"></div></div>
+  <div class="grp"><h3>Panoplies actives</h3><ul class="sets" id="sets"></ul></div>
 </section>
+</main>
 
 <style>
-#picker{grid-column:1/-1}
+#sheet{position:fixed;inset:0;z-index:50;display:none}
+#sheet.open{display:block}
+#sheet .dim{position:absolute;inset:0;background:#0009}
+#sheet .pane{position:absolute;left:0;right:0;bottom:0;max-height:86vh;display:flex;flex-direction:column;background:var(--panel);border-radius:18px 18px 0 0;padding:14px 14px 0;max-width:900px;margin:0 auto;box-shadow:0 -8px 30px #0006}
+@media(min-width:1000px){#sheet .pane{top:0;bottom:0;left:auto;right:0;max-height:none;width:520px;border-radius:0;margin:0}}
+.ph{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.ph h2{font-size:21px;flex:1;margin:0}
+.ph .x{width:44px;padding:0;font-size:20px}
 .pick-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
-#plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:8px;max-height:900px;overflow:auto;padding-right:4px}
-.it{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--bg)}
-.it .eqb{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;border:0;background:none;padding:0;text-align:left;min-height:48px;width:100%;border-radius:8px}
+#cur{display:flex;gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:8px;margin-bottom:10px;font-size:14px}
+#plist{display:flex;flex-direction:column;gap:8px;overflow:auto;padding:0 2px 16px;overscroll-behavior:contain}
+.it{flex:none;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--bg)}
 .it.cur{border-color:var(--iop)}
+.it .eqb{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;border:0;background:none;padding:0;text-align:left;min-height:48px;width:100%;border-radius:8px}
 .it .nm{font-weight:800;font-size:15px;line-height:1.2}
 .it .meta{font-size:12px;color:var(--mute)}
 .it .dl{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;font-weight:800}
-.it .fx{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12.5px;color:var(--ink);margin-top:4px}
+.it .fx{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12.5px;margin-top:6px}
 .it .fx span{display:inline-flex;align-items:center;gap:3px}
 .it .fx .si{width:15px;height:15px}
 .it .fx .neg{color:var(--bad)}
 .it .warn{font-size:12px;color:var(--bad)}
-.it .tools{display:flex;gap:6px;margin-top:4px}
+.it .tools{display:flex;gap:6px;margin-top:6px}
 .it .tools button{min-height:36px;padding:2px 10px;font-size:13px}
 .up{color:var(--ok)}.down{color:var(--bad)}
 </style>
-<section class="card" id="picker" aria-labelledby="h-pick">
-  <h2 id="h-pick">Objets pour : <span id="pslot">Coiffe</span></h2>
-  <div class="pick-head">
-    <input id="q" type="search" placeholder="Rechercher un objet" aria-label="Rechercher un objet" style="flex:1 1 160px">
-    <select id="sort" aria-label="Trier"><option value="score">Meilleur pour ma demande</option><option value="dmg">Plus de dégâts</option><option value="ehp">Plus de survie</option><option value="lvl">Niveau</option></select>
-    <button id="unequip">Retirer l'objet</button>
+<div id="sheet" aria-hidden="true">
+  <div class="dim" id="sheetdim"></div>
+  <div class="pane" role="dialog" aria-modal="true" aria-labelledby="h-pick">
+    <div class="ph"><h2 id="h-pick">Choisir : <span id="pslot">Coiffe</span></h2><button class="x" id="sheetx" aria-label="Fermer">✕</button></div>
+    <div id="cur"></div>
+    <div class="pick-head">
+      <input id="q" type="search" placeholder="Rechercher un objet" aria-label="Rechercher un objet" style="flex:1 1 160px">
+      <select id="sort" aria-label="Trier"><option value="score">Meilleur pour ma demande</option><option value="dmg">Plus de dégâts</option><option value="ehp">Plus de survie</option><option value="lvl">Niveau</option></select>
+    </div>
+    <div id="plist" aria-live="polite"></div>
   </div>
-  <div id="plist" aria-live="polite"></div>
-</section>
-</main>
+</div>
+
 
 <style>
 .wide{max-width:1300px;margin:0 auto;padding:0 16px 40px;display:grid;gap:16px}

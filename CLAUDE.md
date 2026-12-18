@@ -19,7 +19,9 @@ le détail de chaque stat, une estimation des dégâts de chaque sort, les parch
 server.py            serveur local (Python, bibliothèque standard + OR-Tools) : sert web/ et POST /api/solve
 lancer.bat           double-clic sous Windows : installe si besoin et lance le serveur
 solver/reqsolve.py   solveur EXACT (CP-SAT) d'une demande, toute classe/tout niveau ; formules = web/core.js
-web/index.html       le site (mobile d'abord) : formulaire de demande, stuff, stats, objets, comparaison
+web/index.html       le site (mobile d'abord) : formulaire de demande, inventaire façon Dofus (personnage au
+                     centre, 5 emplacements de chaque côté, 6 Dofus en bas), volet de choix d'objets,
+                     caractéristiques groupées avec le détail de chaque stat (touche une stat), comparaison
 web/core.js          moteur JS : totaux, conditions, score, optimiseur local (recherche locale + panoplies)
 web/app.js           interface ; détecte /api/health pour activer le bouton « Calcul exact »
 web/db.json          base : 3 815 équipements, 534 panoplies, 20 classes (champ ic = icône dans img/items.webp)
@@ -37,6 +39,7 @@ Vérifications déjà faites :
 - Les 144 stuffs précalculés respectent toutes les règles d'équipement.
 - L'optimiseur du navigateur atteint environ 99,7 % de l'optimum exact (test Iop Terre 155).
 - Bout en bout : `python server.py`, bouton « Calcul exact » → optimum prouvé en environ 30 s.
+- Détail des stats : pour les 42 stats affichées, la somme des sources égale le total.
 
 ## 3. Règles du jeu déjà appliquées (à garder)
 
@@ -79,6 +82,9 @@ Ce modèle est **générique** : il ne connaît pas les sorts des classes. C'est
 - Télécharger **toutes** les icônes (`image_urls.icon` de chaque objet) : 745 manquent aujourd'hui
   (montures et objets récents). Reconstruire web/img/items.webp et le champ `ic`.
 - Recalculer `bl`, `rare`, `classes`, puis écrire web/db.json. Remplacer prep/build_assets/export_site.
+- Télécharger l'illustration officielle de chaque classe (DofusDB ou site d'Ankama), pour remplacer
+  l'emblème affiché au centre de l'inventaire (`#hero` dans web/app.js, fichiers web/img/classes/).
+  Idéalement mâle et femelle, avec un choix dans la demande.
 - Afficher un résumé : objets ajoutés, retirés, modifiés depuis la version précédente.
 - Le PC de l'utilisateur a un accès Internet normal : pas besoin de contourner quoi que ce soit.
 

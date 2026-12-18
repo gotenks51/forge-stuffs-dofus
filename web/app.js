@@ -7,7 +7,7 @@ const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase
 const tick = () => new Promise(r => setTimeout(r));
 
 const LABEL = { pa: 'PA', pm: 'PM', po: 'Portée', invo: 'Invocations', vit: 'Vitalité', sag: 'Sagesse', for: 'Force', int: 'Intelligence', cha: 'Chance', agi: 'Agilité', pui: 'Puissance', cri: '% Critique', do: 'Dommages', doT: 'Dom. Terre', doF: 'Dom. Feu', doE: 'Dom. Eau', doA: 'Dom. Air', doN: 'Dom. Neutre', doCri: 'Dom. critiques', doPou: 'Dom. poussée', soin: 'Soins', pp: 'Prospection', ini: 'Initiative', tac: 'Tacle', fui: 'Fuite', retPA: 'Retrait PA', retPM: 'Retrait PM', esqPA: 'Esquive PA', esqPM: 'Esquive PM', rT: '% Rés. Terre', rF: '% Rés. Feu', rE: '% Rés. Eau', rA: '% Rés. Air', rN: '% Rés. Neutre', fT: 'Rés. Terre', fF: 'Rés. Feu', fE: 'Rés. Eau', fA: 'Rés. Air', fN: 'Rés. Neutre', rPou: 'Rés. poussée', rCri: 'Rés. critiques', rDist: '% Rés. distance', rMel: '% Rés. mêlée', dDist: '% Dom. distance', dMel: '% Dom. mêlée', dArm: "% Dom. d'armes", dSort: '% Dom. sorts', puiPi: 'Puissance pièges', doPi: 'Dom. pièges', renv: 'Dom. renvoyés', pod: 'Pods' };
-const SI = { pa: 'pa', pm: 'pm', po: 'po', vit: 'pv', for: 'terre', int: 'feu', cha: 'eau', agi: 'air', pui: 'puissance', cri: 'critique', do: 'dommages', doT: 'terre', doF: 'feu', doE: 'eau', doA: 'air', doN: 'neutre', doCri: 'dommagesCritiques', doPou: 'dmgPoussee', rPou: 'resPoussee', rCri: 'resCrit', rT: 'resTerre', rF: 'resFeu', rE: 'resEau', rA: 'resAir', rN: 'resNeutre', fT: 'resTerre', fF: 'resFeu', fE: 'resEau', fA: 'resAir', fN: 'resNeutre', sag: 'sagesse', pp: 'pp', ini: 'initiative', tac: 'tacle', fui: 'fuite', retPA: 'retraitPA', retPM: 'retraitPM', esqPA: 'esquivePA', esqPM: 'esquivePM', invo: 'invocation', soin: 'soin' };
+let SI = { pa: 'pa', pm: 'pm', po: 'po', vit: 'pv', for: 'terre', int: 'feu', cha: 'eau', agi: 'air', pui: 'puissance', cri: 'critique', do: 'dommages', doT: 'terre', doF: 'feu', doE: 'eau', doA: 'air', doN: 'neutre', doCri: 'dommagesCritiques', doPou: 'dmgPoussee', rPou: 'resPoussee', rCri: 'resCrit', rT: 'resTerre', rF: 'resFeu', rE: 'resEau', rA: 'resAir', rN: 'resNeutre', fT: 'resTerre', fF: 'resFeu', fE: 'resEau', fA: 'resAir', fN: 'resNeutre', sag: 'sagesse', pp: 'pp', ini: 'initiative', tac: 'tacle', fui: 'fuite', retPA: 'retraitPA', retPM: 'retraitPM', esqPA: 'esquivePA', esqPM: 'esquivePM', invo: 'invocation', soin: 'soin' };
 const si = k => SI[k] ? `<img class="si" src="img/stats/${SI[k]}.png" alt="">` : '';
 const SLOTS = [['hat', 'hat', 'Coiffe'], ['cape', 'cape', 'Cape'], ['amu', 'amu', 'Amulette'], ['belt', 'belt', 'Ceinture'], ['ring1', 'ring', 'Anneau 1'], ['ring2', 'ring', 'Anneau 2'], ['boots', 'boots', 'Bottes'], ['weapon', 'weapon', 'Arme'], ['shield', 'shield', 'Bouclier'], ['pet', 'pet', 'Familier / monture'], ['d1', 'dofus', 'Dofus 1'], ['d2', 'dofus', 'Dofus 2'], ['d3', 'dofus', 'Dofus 3'], ['d4', 'dofus', 'Dofus 4'], ['d5', 'dofus', 'Dofus 5'], ['d6', 'dofus', 'Dofus 6']];
 const SLOT = Object.fromEntries(SLOTS.map(s => [s[0], s]));
@@ -68,50 +68,105 @@ function reqLabel(R) {
 }
 
 // ---------- stuff ----------
+const LEFT = ['hat', 'amu', 'cape', 'belt', 'boots'], RIGHT = ['ring1', 'ring2', 'weapon', 'shield', 'pet'];
+const CLS_COLOR = { 'Féca': '#d9a21f', 'Osamodas': '#299ac2', 'Enutrof': '#a66309', 'Sram': '#3f719e', 'Xélor': '#2a5a66', 'Ecaflip': '#e5531c', 'Eniripsa': '#c2457a', 'Iop': '#de3207', 'Crâ': '#c9670d', 'Sadida': '#6f8a03', 'Sacrieur': '#b3261e', 'Pandawa': '#751516', 'Roublard': '#4f5a3a', 'Zobal': '#c8262e', 'Steamer': '#8a6d38', 'Eliotrope': '#298ca9', 'Huppermage': '#3f8588', 'Ouginak': '#9c6413', 'Forgelance': '#3a6fb0', 'Bellaphone': '#7d3fa0' };
+const GROUPS = [
+  ['Principales', ['_hp', 'vit', 'pa', 'pm', 'po', 'ini', 'invo', 'pp']],
+  ['Caractéristiques', ['for', 'int', 'cha', 'agi', 'sag', 'pui']],
+  ['Dommages', ['do', 'doT', 'doF', 'doE', 'doA', 'doN', 'cri', 'doCri', 'doPou', 'soin', 'dSort', 'dArm', 'dMel', 'dDist', 'puiPi', 'doPi', 'renv']],
+  ['Combat', ['tac', 'fui', 'retPA', 'retPM', 'esqPA', 'esqPM', 'rPou', 'rCri', 'rMel', 'rDist', 'pod']],
+];
+LABEL._hp = 'Points de vie'; SI._hp = 'pv';
+let openStat = null;
+
 function slotBtn(key, ev) {
   const [, , label] = SLOT[key];
   const it = BY[S.eq[key]];
   const bad = it && ((it.cond && !C.condOk(it.cond, ev.t)) || it.lvl > S.req.level);
-  return `<button class="slot ${bad ? 'bad' : ''}" data-slot="${key}" aria-pressed="${picking === key}" aria-label="${esc(label)}">
-    ${it ? icon(it, 44) : `<span class="ph">${label.slice(0, 2)}</span>`}<span><b>${it ? esc(it.n) : label}</b><small>${it ? `Niv. ${it.lvl}${bad ? ' · non équipable' : ''}` : 'Vide'}</small></span></button>`;
+  return `<button class="slot ${bad ? 'bad' : ''}" data-slot="${key}" aria-pressed="${picking === key && sheetOpen()}" aria-label="${esc(label)}${it ? ' : ' + esc(it.n) : ' (vide)'}" title="${esc(it ? it.n : label)}">
+    ${it ? icon(it, 56) + `<span class="lv">${it.lvl}</span>` : `<span class="lb">${esc(label)}</span>`}</button>`;
+}
+function breakdown(k, ev) {
+  const R = S.req, rows = [], t = ev.t;
+  if (k === '_hp') {
+    rows.push(['Base : 50 + 5 × niveau ' + R.level, 50 + 5 * R.level], ['Vitalité', t.vit]);
+    return [rows, t._hp];
+  }
+  if (k === 'pa') rows.push([`Base de la classe${R.level >= 100 ? ' (niveau 100+)' : ''}`, R.level >= 100 ? 7 : 6]);
+  if (k === 'pm') rows.push(['Base de la classe', 3]);
+  if (['for', 'int', 'cha', 'agi', 'vit', 'sag'].includes(k)) rows.push(['Parchemins', C.M.PARCHO]);
+  const els = R.elements.length ? R.elements : ['Terre'];
+  const share = Math.floor(5 * (R.level - 1) / els.length);
+  for (const e of els) if (C.EL[e][0] === k) rows.push([`Points de caractéristique (${share} points)`, C.elemPoints(share)]);
+  for (const it of ev.its) for (const e of it.fx) if (e[0] === k) rows.push([it.n, e[2] === e[1] || S.req.roll !== 'avg' ? e[2] : Math.round((e[1] + e[2]) / 2)]);
+  for (const [sid, c] of Object.entries(t._sets)) for (const [code, v] of (DB.sets[sid].b[String(c)] || [])) if (code === k) rows.push([`Bonus ${DB.sets[sid].n} (${c} objets)`, v]);
+  if (k === 'pm' && S.req.exo && ev.its.some(i => i.id === GEL)) rows.push(['Exo PM du Gelano', 1]);
+  return [rows, t[k]];
+}
+function statRow(k, ev) {
+  const v = k === '_hp' ? ev.t._hp : ev.t[k] || 0;
+  const open = openStat === k;
+  let html = `<button data-stat="${k}" aria-expanded="${open}" style="${v ? '' : 'color:var(--mute)'}">${si(k)}<span>${LABEL[k]}</span><b class="${v < 0 ? 'neg' : ''}">${fmt(v)}</b></button>`;
+  if (open) {
+    const [rows, tot] = breakdown(k, ev);
+    html += `<div class="src">${rows.length ? rows.map(([n, x]) => `<div><span>${esc(n)}</span><b class="${x < 0 ? 'neg' : ''}">${x > 0 ? '+' : ''}${fmt(x)}</b></div>`).join('') : '<div><span>Aucune source</span><b>0</b></div>'}<div class="tot"><span>Total</span><b>${fmt(tot)}</b></div></div>`;
+  }
+  return html;
 }
 function render() {
   const ev = evaluate(S.eq);
   const { t, sc, errs } = ev;
-  $('doll').innerHTML = SLOTS.filter(s => s[1] !== 'dofus').map(s => slotBtn(s[0], ev)).join('');
+  const R = S.req, cname = CLS[R.cls] || 'Iop';
+  $('inv').style.setProperty('--cls', CLS_COLOR[cname] || '#de3207');
+  $('colL').innerHTML = LEFT.map(k => slotBtn(k, ev)).join('');
+  $('colR').innerHTML = RIGHT.map(k => slotBtn(k, ev)).join('');
   $('dofus').innerHTML = SLOTS.filter(s => s[1] === 'dofus').map(s => slotBtn(s[0], ev)).join('');
-  const els = S.req.elements.length ? S.req.elements : ['Terre'];
-  const elStat = els.map(e => C.EL[e][0]);
-  const goalLab = (GOALS.find(g => g[0] === S.req.goal) || [])[1];
+  const els = R.elements.length ? R.elements : ['Terre'];
+  $('hero').innerHTML = `<div class="ped"><img src="img/classes/${+R.cls}.png" alt=""></div>
+    <div class="nm">${esc(cname)}</div><div class="lvl">Niveau ${t._level}</div>
+    <div class="els">${els.map(e => `<img src="img/stats/${ELS.find(x => x[0] === e)[1]}.png" alt="${e}" title="${e}">`).join('')}${+R.cells ? '<img src="img/stats/dmgPoussee.png" alt="Do pou" title="Dommages de poussée">' : ''}</div>
+    <div class="quick"><span>${si('vit')}<b>${fmt(t._hp)}</b></span><span>${si('pa')}<b>${t.pa}</b></span><span>${si('pm')}<b>${t.pm}</b></span><span>${si('po')}<b>${t.po}</b></span></div>`;
+  const goalLab = (GOALS.find(g => g[0] === R.goal) || [])[1];
   $('big').innerHTML = `
-    ${S.req.goal === 'bal' ? `<div class="hi"><span>Score équilibré</span><strong>${ev.known ? ev.obj.toFixed(3) : '—'}</strong></div>`
-      : S.req.goal === 'sag' ? `<div class="hi"><span>${si('sag')}Sagesse</span><strong>${fmt(t.sag)}</strong></div>`
-      : S.req.goal === 'pp' ? `<div class="hi"><span>${si('pp')}Prospection</span><strong>${fmt(t.pp)}</strong></div>`
-      : `<div class="hi"><span>Objectif</span><strong>${esc(goalLab)}</strong></div>`}
-    <div><span>${si('dommages')}Dégâts / tour</span><strong>${fmt(sc.dmg)}</strong></div>
-    <div><span>${si('vit')}PV effectifs</span><strong>${fmt(sc.ehp)}</strong></div>
-    <div><span>${si('pa')}${si('pm')}${si('po')}PA / PM / PO</span><strong>${t.pa} / ${t.pm} / ${t.po}</strong></div>
-    <div><span>${si(elStat[0])}${esc(elStat.map(k => LABEL[k]).join(' / '))}</span><strong>${elStat.map(k => fmt(t[k])).join(' / ')}</strong></div>
-    <div><span>${si('vit')}Niveau · PV</span><strong>${t._level} · ${fmt(t._hp)}</strong></div>`;
+    ${R.goal === 'bal' ? `<div class="hi"><span>Score équilibré</span><strong>${ev.known ? ev.obj.toFixed(3) : '—'}</strong></div>`
+      : R.goal === 'sag' ? `<div class="hi"><span>${si('sag')}Sagesse</span><strong>${fmt(t.sag)}</strong></div>`
+      : R.goal === 'pp' ? `<div class="hi"><span>${si('pp')}Prospection</span><strong>${fmt(t.pp)}</strong></div>`
+      : `<div class="hi"><span>Objectif</span><strong style="font-size:18px">${esc(goalLab)}</strong></div>`}
+    <div><span>${si('do')}Dégâts / tour</span><strong>${fmt(sc.dmg)}</strong></div>
+    <div><span>${si('vit')}PV effectifs</span><strong>${fmt(sc.ehp)}</strong></div>`;
   const pe = sc.dmg ? sc.elem / sc.dmg * 100 : 0;
-  $('split').innerHTML = `<div style="font-size:13px;color:var(--mute)">Dégâts : élément ${fmt(sc.elem)} · poussée ${fmt(sc.push)}${ev.known ? '' : ' · lance une optimisation pour obtenir le score'}</div>
+  $('split').innerHTML = `<div style="font-size:13px;color:var(--mute)">Dégâts estimés : élément ${fmt(sc.elem)} · poussée ${fmt(sc.push)}${ev.known ? '' : ' · lance une optimisation pour obtenir le score'}</div>
     <div class="bar"><i style="width:${pe}%;background:var(--iop)"></i><i style="width:${100 - pe}%;background:var(--gold)"></i></div>`;
-  const R = [['Terre', 'rT', 'fT', 'resTerre'], ['Feu', 'rF', 'fF', 'resFeu'], ['Eau', 'rE', 'fE', 'resEau'], ['Air', 'rA', 'fA', 'resAir'], ['Neutre', 'rN', 'fN', 'resNeutre']];
-  $('res').innerHTML = R.map(([n, p, f, ic]) => `<div><img class="si" src="img/stats/${ic}.png" alt="${n}"><b class="${t[p] < 0 ? 'neg' : ''}">${t[p]} %</b>${t[f]}</div>`).join('');
-  $('stats').innerHTML = SHOW.filter(k => t[k]).map(k => `<div>${si(k)}<span>${LABEL[k]}</span><b class="${t[k] < 0 ? 'neg' : ''}">${fmt(t[k])}</b></div>`).join('');
+  $('stats').innerHTML = GROUPS.map(([g, keys]) => `<div class="grp"><h3>${g}</h3><div class="st">${keys.map(k => statRow(k, ev)).join('')}</div></div>`).join('');
+  const RS = [['Terre', 'rT', 'fT', 'resTerre'], ['Feu', 'rF', 'fF', 'resFeu'], ['Eau', 'rE', 'fE', 'resEau'], ['Air', 'rA', 'fA', 'resAir'], ['Neutre', 'rN', 'fN', 'resNeutre']];
+  $('res').innerHTML = `<span></span>${RS.map(([n, , , ic]) => `<span class="h"><img src="img/stats/${ic}.png" alt="${n}" title="${n}"></span>`).join('')}
+    <span class="r">%</span>${RS.map(([, p]) => `<span class="c ${t[p] < 0 ? 'neg' : ''}">${t[p]} %</span>`).join('')}
+    <span class="r">Fixe</span>${RS.map(([, , f]) => `<span class="c ${t[f] < 0 ? 'neg' : ''}">${t[f]}</span>`).join('')}`;
   const sets = Object.entries(t._sets).filter(([, c]) => c > 1);
   $('sets').innerHTML = sets.length ? sets.map(([s, c]) => {
     const b = DB.sets[s].b[String(c)] || [];
     return `<li><b>${esc(DB.sets[s].n)}</b> (${c}/${DB.sets[s].items.length}) : ${b.map(([k, v]) => `${v} ${LABEL[k] || k}`).join(', ') || 'aucun bonus'}</li>`;
   }).join('') : '<li style="color:var(--mute)">Aucune</li>';
   const extra = [];
-  if (t.pa < S.req.minpa) extra.push(`PA ${t.pa} sous le minimum (${S.req.minpa})`);
-  if (t.pm < S.req.minpm) extra.push(`PM ${t.pm} sous le minimum (${S.req.minpm})`);
-  if (t.po < S.req.minpo) extra.push(`Portée ${t.po} sous le minimum (${S.req.minpo})`);
+  if (t.pa < R.minpa) extra.push(`PA ${t.pa} sous le minimum demandé (${R.minpa})`);
+  if (t.pm < R.minpm) extra.push(`PM ${t.pm} sous le minimum demandé (${R.minpm})`);
+  if (t.po < R.minpo) extra.push(`Portée ${t.po} sous le minimum demandé (${R.minpo})`);
   $('errs').innerHTML = [...errs, ...extra].map(e => `<li>${esc(e)}</li>`).join('');
-  renderPicker(ev);
+  if (sheetOpen()) renderPicker(ev);
   renderCompare(ev);
   snapState();
+}
+const sheetOpen = () => $('sheet').classList.contains('open');
+function openSheet(key) {
+  picking = key; $('q').value = '';
+  $('sheet').classList.add('open'); $('sheet').setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+  render(); $('plist').scrollTop = 0;
+}
+function closeSheet() {
+  $('sheet').classList.remove('open'); $('sheet').setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = '';
+  render();
 }
 
 function fxHtml(it) {
@@ -126,6 +181,9 @@ function candidates(key) {
 }
 function renderPicker(base) {
   $('pslot').textContent = SLOT[picking][2];
+  const ci = BY[S.eq[picking]];
+  $('cur').innerHTML = ci ? `${icon(ci, 44)}<span style="flex:1"><b>${esc(ci.n)}</b><br><span style="color:var(--mute);font-size:12px">Équipé · niv. ${ci.lvl}</span></span><button data-unequip="1">Retirer</button>`
+    : `<span style="color:var(--mute)">Emplacement vide. Les objets sont classés selon ce qu'ils apportent à ta demande.</span>`;
   const q = norm($('q').value.trim());
   let list = candidates(picking);
   if (q) list = list.filter(i => norm(i.n).includes(q) || norm(i.t).includes(q));
@@ -176,7 +234,7 @@ async function runOpt(fromCurrent) {
   busy = false;
   for (const b of ['opt', 'improve', 'ask']) $(b).disabled = false;
   renderReq(); render();
-  $('h-stuff').scrollIntoView({ behavior: 'smooth' });
+  $('inv').scrollIntoView({ behavior: 'smooth' });
 }
 
 // ---------- demandes à Claude ----------
@@ -211,7 +269,7 @@ async function askLocal() {
   } catch (e) { setProg('Le calcul exact a échoué : ' + e.message); }
   clearInterval(timer); busy = false;
   for (const b of ['opt', 'improve', 'ask']) $(b).disabled = false;
-  renderReq(); render(); $('h-stuff').scrollIntoView({ behavior: 'smooth' });
+  renderReq(); render(); $('inv').scrollIntoView({ behavior: 'smooth' });
 }
 async function ask() {
   if (local) return askLocal();
@@ -303,21 +361,23 @@ function bind() {
     else if (d.push != null) { R.cells = +d.push; renderReq(); render(); }
     else if (d.goal) { R.goal = d.goal; renderReq(); render(); }
     else if (d.unex) { R.excluded = R.excluded.filter(x => x !== +d.unex); renderReq(); render(); }
-    else if (d.slot) { picking = d.slot; $('q').value = ''; render(); if (matchMedia('(max-width:999px)').matches) $('picker').scrollIntoView({ behavior: 'smooth' }); }
-    else if (d.id) { push(); S.eq[picking] = +d.id; render(); setStatus(`${BY[+d.id].n} équipé.`); }
+    else if (d.slot) openSheet(d.slot);
+    else if (d.stat) { openStat = openStat === d.stat ? null : d.stat; render(); }
+    else if (d.unequip) { push(); delete S.eq[picking]; closeSheet(); setStatus('Objet retiré.'); }
+    else if (d.id) { push(); S.eq[picking] = +d.id; closeSheet(); setStatus(`${BY[+d.id].n} équipé.`); }
     else if (d.ex) { const id = +d.ex; if (!R.excluded.includes(id)) R.excluded.push(id); for (const k in S.eq) if (S.eq[k] === id) delete S.eq[k]; renderReq(); render(); setStatus(`${BY[id].n} exclu de la demande.`); }
     else if (d.pel) { S.pel = d.pel; renderPresets(); snapState(); }
     else if (d.pre) {
       const p = PRESETS[+d.pre]; push();
       S.req = Object.assign(defReq(), { cls: 8, level: p.level, elements: [p.element], cells: p.profile === 'dopou' ? 8 : 4, minpa: p.a, minpm: p.b, excluded: S.req.excluded });
       S.eq = toEq(p.items); S.name = `Iop ${p.element} ${p.profile} ${p.pa}/${p.pm}`;
-      renderReq(); render(); setStatus('Stuff précalculé chargé.'); $('doll').scrollIntoView({ behavior: 'smooth' });
+      renderReq(); render(); setStatus('Stuff précalculé chargé.'); $('inv').scrollIntoView({ behavior: 'smooth' });
     }
     else if (d.sol) {
       const s = solutions[d.sol], q = demandes.find(x => x.key === d.sol); if (!s || !q) return;
       push(); S.req = Object.assign(defReq(), q.req); S.eq = toEq(s.items); S.name = q.label + ' (exact)';
       if (s.refs) refsBySig[sig(S.req)] = s.refs;
-      renderReq(); render(); setStatus('Résultat exact chargé.'); $('doll').scrollIntoView({ behavior: 'smooth' });
+      renderReq(); render(); setStatus('Résultat exact chargé.'); $('inv').scrollIntoView({ behavior: 'smooth' });
     }
     else if (d.delreq) { shared?.collection('demandes').doc(d.delreq).delete().catch(() => { }); }
     else if (d.load) { const s = saved.find(x => x.key === d.load); if (s) { push(); S.eq = { ...s.eq }; if (s.req) S.req = Object.assign(defReq(), s.req); S.name = s.name; renderReq(); render(); } }
@@ -334,7 +394,8 @@ function bind() {
   $('opt').onclick = () => runOpt(false);
   $('improve').onclick = () => runOpt(true);
   $('ask').onclick = ask;
-  $('unequip').onclick = () => { push(); delete S.eq[picking]; render(); };
+  $('sheetx').onclick = closeSheet; $('sheetdim').onclick = closeSheet;
+  addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen()) closeSheet(); });
   $('clear').onclick = () => { push(); S.eq = {}; render(); };
   $('undo').onclick = () => { if (!hist.length) return; S.eq = JSON.parse(hist.pop()); $('undo').disabled = !hist.length; render(); };
   $('save').onclick = saveBuild;
