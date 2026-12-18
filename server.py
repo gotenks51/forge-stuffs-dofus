@@ -1,4 +1,4 @@
-"""Forge à stuffs : sert le site et le calcul exact sur ton PC.
+"""Forgemaître : sert le site et le calcul exact sur ton PC.
 
 Lancement :  python server.py      puis ouvre http://localhost:8000
 Aucune dépendance en plus d'OR-Tools (voir requirements.txt).
@@ -54,7 +54,7 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     url = f'http://localhost:{PORT}'
-    print(f'Forge à stuffs prête : {url}  (Ctrl+C pour arrêter)')
+    print(f'Forgemaître est prêt : {url}  (Ctrl+C pour arrêter)')
     try:
         webbrowser.open(url)
     except Exception:

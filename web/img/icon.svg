@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#1f3b2d"/>
+  <rect x="18" y="18" width="476" height="476" rx="96" fill="none" stroke="#c9963f" stroke-width="10"/>
+  <circle cx="256" cy="228" r="150" fill="#2c5440"/>
+  <!-- étincelles -->
+  <g fill="#f4b23f">
+    <path d="M318 96 l10 26 26 10 -26 10 -10 26 -10 -26 -26 -10 26 -10z"/>
+    <path d="M392 168 l7 17 17 7 -17 7 -7 17 -7 -17 -17 -7 17 -7z"/>
+    <circle cx="372" cy="118" r="7"/>
+  </g>
+  <g fill="#e2552d">
+    <circle cx="350" cy="200" r="8"/>
+    <circle cx="300" cy="150" r="6"/>
+  </g>
+  <!-- marteau -->
+  <g transform="rotate(-38 250 200)">
+    <rect x="236" y="150" width="28" height="190" rx="12" fill="#8a5a2b"/>
+    <rect x="236" y="150" width="10" height="190" rx="5" fill="#a8743c"/>
+    <rect x="172" y="104" width="156" height="66" rx="14" fill="#5d6670"/>
+    <rect x="172" y="104" width="156" height="20" rx="10" fill="#8b949e"/>
+  </g>
+  <!-- enclume -->
+  <path d="M120 300 H372 C372 300 420 300 436 270 C440 300 420 334 372 340 H336 V368 H176 V340 H150 C128 340 116 322 120 300 Z" fill="#3b4148"/>
+  <path d="M120 300 H372 C372 300 420 300 436 270 C437 282 434 292 428 300 C410 314 390 316 372 316 H124 C121 311 119 306 120 300 Z" fill="#6b7480"/>
+  <rect x="196" y="366" width="120" height="22" fill="#2b3036"/>
+  <path d="M150 420 C150 398 170 388 196 388 H316 C342 388 362 398 362 420 Z" fill="#3b4148"/>
+  <rect x="150" y="418" width="212" height="14" rx="6" fill="#2b3036"/>
+</svg>
