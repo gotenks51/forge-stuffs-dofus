@@ -183,9 +183,18 @@
     const list = SPELLS && SPELLS.classes[String(R.cls)];
     if (!list) return [];
     const out = [];
-    for (const s of list) { const g = gradeAt(s, R.level); if (g) out.push({ id: s.id, n: s.n, ic: s.ic, var: s.var, grp: s.var ? Math.min(s.id, s.var) : s.id, g, melee: g.po[1] <= 1 }); }
+    for (const s of list) {
+      const g = gradeAt(s, R.level);
+      if (!g) continue;
+      const gi = s.g.indexOf(g), nx = s.g[gi + 1];
+      out.push({ id: s.id, n: s.n, ic: s.ic, var: s.var, grp: s.var ? Math.min(s.id, s.var) : s.id, g, melee: g.po[1] <= 1,
+        gi: gi + 1, gn: s.g.length, next: nx ? nx.l : null });
+    }
     return out;
   }
+  // sorts de la classe pas encore débloqués à ce niveau
+  const lockedSpells = R => ((SPELLS && SPELLS.classes[String(R.cls)]) || []).filter(s => s.g[0].l > R.level)
+    .map(s => ({ id: s.id, n: s.n, ic: s.ic, l: s.g[0].l, dmg: s.g[0].d.length > 0 })).sort((a, b) => a.l - b.l);
   // sorts utilisés par le score : font des dégâts, dans les éléments choisis (+ meilleur élément, + neutre avec Terre)
   function classSpells(R) {
     if (!SPELLS || R.model === 'generique') return null;
@@ -547,6 +556,6 @@
     return { eq: res.eq, refs, ev: fin };
   }
 
-  root.Core = { CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
+  root.Core = { lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

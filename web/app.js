@@ -244,7 +244,7 @@ function spellRow(sp, t, tg, used, H, R) {
   const steal = g.d.some(l => l[4]) ? ' (vol de vie)' : '', rand = g.d.some(l => l[3] < 1) ? ' (effets aléatoires : moyenne pondérée)' : '';
   return `<div class="sp ${used ? 'use' : ''}">${spIcon(sp)}
     <div class="spn"><b>${esc(sp.n)}</b> ${els.map(e => `<img class="si" src="img/stats/${ELIC[e]}.png" alt="${e}">`).join('')}
-      <span class="meta">${g.pa} PA · PO ${g.po[0]}–${g.po[1]}${sp.melee ? ' (mêlée)' : ''}${lim ? ' · ' + lim : ''}${g.pou ? ` · pousse ${g.pou}` : ''}</span></div>
+      <span class="meta">${sp.gn > 1 ? `Grade ${sp.gi}/${sp.gn}${sp.next ? ` (grade ${sp.gi + 1} au niveau ${sp.next})` : ''} · ` : ''}${g.pa} PA · PO ${g.po[0]}–${g.po[1]}${sp.melee ? ' (mêlée)' : ''}${lim ? ' · ' + lim : ''}${g.pou ? ` · pousse ${g.pou}` : ''}</span></div>
     ${used ? `<span class="spu" title="Lancers dans la meilleure suite, par tour en moyenne">×${(used / H).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}/tour</span>` : '<span></span>'}
     <div class="spd"><span>Normal <b>${rng(n)}</b></span>${k ? `<span>Critique <b>${rng(k)}</b> (${Math.round(c * 100)} %)</span>` : '<span class="meta">Pas de critique</span>'}<span>Moyenne <b>${fmt(avg)}</b>${steal}${rand}</span></div></div>`;
 }
@@ -257,6 +257,7 @@ function renderSpells(ev) {
   const inSc = new Set((C.classSpells(R) || []).map(sp => sp.id));
   const main = all.filter(sp => inSc.has(sp.id)).sort((a, b) => (usedIds[b.id] || 0) - (usedIds[a.id] || 0));
   const other = all.filter(sp => !inSc.has(sp.id));
+  const locked = C.lockedSpells(R);
   const wp = Object.values(S.eq).map(id => BY[id]).find(it => it && it.slot === 'weapon' && it.w && it.w.dmg);
   let weapon = '';
   if (wp) {
@@ -282,7 +283,8 @@ function renderSpells(ev) {
   box.innerHTML = `<h3>Sorts et dégâts</h3>${model}${tgt}${head}
     <p class="meta" style="margin:0 0 8px">Poussée : ${fmt(push)} par case bloquée (avant résistance à la poussée).</p>
     <div class="spl">${weapon}${main.map(sp => spellRow(sp, t, tg, usedIds[sp.id], rot ? rot.H : C.H, R)).join('') || ''}</div>
-    ${other.length ? `<details><summary>Autres éléments (${other.length} sorts, hors score)</summary><div class="spl">${other.map(sp => spellRow(sp, t, tg, 0, C.H, R)).join('')}</div></details>` : ''}`;
+    ${other.length ? `<details><summary>Autres éléments (${other.length} sorts, hors score)</summary><div class="spl">${other.map(sp => spellRow(sp, t, tg, 0, C.H, R)).join('')}</div></details>` : ''}
+    ${locked.length ? `<details><summary>Pas encore débloqués au niveau ${R.level} (${locked.length} sorts)</summary><div class="lock">${locked.map(sp => `<div>${spIcon(sp, 28)}<span>${esc(sp.n)}</span><b>niveau ${sp.l}</b></div>`).join('')}</div></details>` : ''}`;
 }
 const sheetOpen = () => $('sheet').classList.contains('open');
 function openSheet(key) {
