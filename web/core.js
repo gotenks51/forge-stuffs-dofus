@@ -694,19 +694,23 @@
     const Rb = { ...R, goal: 'bal', w: R.w || 0.5 };
     const here = await optimize(db, Rb, { BY, tick: opts.tick, refs, kicks: 1, tierKicks: 0, starts: opts.starts || [] });
     out.push({ level: R.level, need: R.level, obj: here.ev.obj, dmg: here.ev.sc.dmg, ehp: here.ev.sc.ehp, eq: here.eq, items: [] });
-    for (const up of [5, 10]) {
-      const L = Math.min(200, R.level + up);
-      if (L <= out[out.length - 1].level) break;
-      say(`Niveau ${L}`);
-      const r = await optimize(db, { ...Rb, level: L }, { BY, tick: opts.tick, refs, kicks: 1, tierKicks: 0, starts: [here.eq] });
+    // frontière des niveaux : meilleur stuff jusqu'à +10, puis on plafonne juste sous le niveau qu'il demande,
+    // et ainsi de suite : on voit chaque niveau où un nouvel objet utile devient portable (132, 133…)
+    const top = Math.min(200, R.level + (opts.up || 10)), starts = [here.eq];
+    for (let cap = top, n = 0; cap > R.level && n < 10; n++) {
+      say(`Niveau ${cap}`);
+      const r = await optimize(db, { ...Rb, level: cap }, { BY, tick: opts.tick, refs, kicks: 1, tierKicks: 0, starts });
       const its = Object.values(r.eq).filter(Boolean).map(id => BY[id]).filter(Boolean);
       const nw = its.filter(it => it.lvl > R.level);
       const need = Math.max(R.level, ...its.map(it => it.lvl));
+      if (need <= R.level) break; // aucun objet de niveau supérieur ne sert : inutile de descendre plus
       // évalué au niveau vraiment nécessaire (points de caractéristique et PV de ce niveau)
       const ev = evalStuff(db, its, { ...Rb, level: need }, refs);
-      if (out.some(o => o.need === need)) continue;
-      out.push({ level: need, need, obj: ev.obj, dmg: ev.sc.dmg, ehp: ev.sc.ehp, eq: r.eq, items: nw.map(it => it.n) });
+      if (!out.some(o => o.need === need)) out.push({ level: need, need, obj: ev.obj, dmg: ev.sc.dmg, ehp: ev.sc.ehp, eq: r.eq, items: nw.sort((x, y) => y.lvl - x.lvl).map(it => `${it.n} (niv. ${it.lvl})`) });
+      cap = need - 1;
     }
+    out.sort((x, y) => x.need - y.need);
+    out.top = top;
     return out;
   }
 

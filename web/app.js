@@ -465,9 +465,10 @@ function renderAdvice() {
     `<b>Meilleur compromis dégâts et survie</b> : ${best.el} (${fmt(best.bDmg)} dégâts, ${fmt(best.bEhp)} PV effectifs, ${fmt(best.bRes)} % de résistances).`,
     `<b>Pour plus de survie</b> : ${byS[0].el} (stuff équilibré à ${fmt(byS[0].bEhp)} PV effectifs, ${fmt(byS[0].bRes)} % de résistances).`,
   ];
-  const ups = lv.slice(1).filter(l => pct(l.obj, lv[0].obj) >= 2);
+  const ups = []; let bestObj = lv[0].obj; // seulement les niveaux qui font mieux que tous les niveaux plus bas
+  for (const l of lv.slice(1)) if (pct(l.obj, lv[0].obj) >= 2 && l.obj > bestObj * 1.005) { ups.push(l); bestObj = l.obj; }
   const lvTxt = ups.length ? ups.map(l => `<li>Au niveau <b>${l.need}</b> : score équilibré ${sgn(pct(l.obj, lv[0].obj))} (${fmt(l.dmg)} dégâts, ${fmt(l.ehp)} PV effectifs) grâce à ${esc(l.items.slice(0, 6).join(', ') || 'plus de points')}${l.items.length > 6 ? '…' : ''}. <button data-advlv="${l.need}">Passer au niveau ${l.need}</button></li>`).join('')
-    : `<li>Monter de quelques niveaux (jusqu'à ${lv[lv.length - 1].need}) ne change presque rien : le niveau ${R.level} est un bon choix.</li>`;
+    : `<li>Monter de quelques niveaux (jusqu'au niveau ${lv.top || lv[lv.length - 1].need}, chaque niveau vérifié) ne change presque rien : le niveau ${R.level} est un bon choix.</li>`;
   $('advice').innerHTML = `<div class="rec">${cname} niveau ${R.level}, ${R.mode === 'pvp' ? 'PvP' : 'PvM'} :<br>${lines.join('<br>')}</div>
     <table><tr><th>Élément</th><th>Dégâts max</th><th>Équilibré : dégâts</th><th>PV eff.</th><th>Rés.</th><th></th></tr>
     ${rows.map(r => `<tr><td>${r.el}</td><td>${fmt(r.dmg)}</td><td>${fmt(r.bDmg)}</td><td>${fmt(r.bEhp)}</td><td>${fmt(r.bRes)} %</td><td><button data-advel="${r.el}">Prendre</button></td></tr>`).join('')}</table>

@@ -123,7 +123,9 @@ Vérifications déjà faites :
   Iop Terre 155 équilibré avec les sorts : optimum en ~40 s ; l'optimiseur du navigateur atteint ~97 %.
 - Conseil élément/niveau (bouton « Demander conseil », #advise, ~1 min) : Core.compareElements optimise pour chaque
   élément un stuff dégâts, un stuff survie et un équilibré (refs communes), puis Core.compareLevels refait l'équilibré
-  du meilleur élément à niveau +5 et +10 (réévalué au niveau réellement requis par les objets) et signale les gains ≥ 2 %.
+  du meilleur élément jusqu'à +10 niveaux, puis plafonne juste sous le niveau requis par ce stuff, et recommence (frontière :
+  chaque niveau où un objet utile devient portable, 10 essais max) ; réévalué au niveau requis ; gains ≥ 2 % affichés, seulement
+  s'ils battent tous les niveaux plus bas.
   Boutons « Prendre » (charge le stuff et l'élément) et « Passer au niveau N ». Recherche rapide, pas le calcul exact.
 - Les dégâts par tour des sorts sont mémorisés selon les seules stats utiles (DMG_KEYS) : JS et Python.
 
