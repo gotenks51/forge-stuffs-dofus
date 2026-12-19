@@ -21,10 +21,10 @@ $lnk.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Root
 $lnk.WorkingDirectory = $Root
 $lnk.IconLocation = (Join-Path $Root 'dofusstuff.ico') + ',0'
 $lnk.Description = 'Optimiseur de stuffs Dofus'
-$lnk.WindowStyle = 7
+$lnk.WindowStyle = 1
 $lnk.Save()
 Write-Host ''
 Write-Host 'C''est installé : l''icône « Dofus Stuff » est sur ton bureau.' -ForegroundColor Green
 Write-Host 'Le raccourci télécharge lui-même les mises à jour. Le site va s''ouvrir.'
 Write-Host ''
-Start-Process -FilePath $lnk.TargetPath -ArgumentList $lnk.Arguments -WindowStyle Minimized
+Start-Process -FilePath $lnk.TargetPath -ArgumentList $lnk.Arguments

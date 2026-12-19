@@ -11,6 +11,16 @@ $App = Join-Path $Root 'app'
 $VerFile = Join-Path $Root 'version.txt'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ProgressPreference = 'SilentlyContinue'
+New-Item -ItemType Directory -Force -Path $Root | Out-Null
+try { Start-Transcript -Path (Join-Path $Root 'journal.txt') -Force | Out-Null } catch {}
+trap {
+    Write-Host ''
+    Write-Host "Erreur : $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Le détail est dans $Root\journal.txt (envoie une capture de cette fenêtre)."
+    Read-Host 'Appuie sur Entrée pour fermer'
+    exit 1
+}
+Write-Host 'Dofus Stuff démarre...' -ForegroundColor Cyan
 
 function Stop-WithMessage($msg) {
     Write-Host ''
@@ -53,6 +63,9 @@ if ($sha -and ($sha -ne $have -or -not (Test-Path (Join-Path $App 'server.py')))
         if (Test-Path $App) { Remove-Item -Recurse -Force $App }
         Move-Item $new.FullName $App
         Set-Content -Path $VerFile -Value $sha -Encoding ASCII
+        # le lanceur se met à jour lui-même (pris en compte au prochain lancement)
+        $me = Join-Path $App 'tools\app\DofusStuff.ps1'
+        if (Test-Path $me) { Copy-Item $me (Join-Path $Root 'DofusStuff.ps1') -Force }
         Write-Host 'Site à jour.'
     } catch {
         Write-Host "La mise à jour a échoué ($($_.Exception.Message)) : on garde la version installée."
@@ -66,6 +79,9 @@ if (-not (Test-Path (Join-Path $App 'server.py'))) {
 }
 
 # 3. Python (installé automatiquement la première fois si besoin).
+# Windows PowerShell 5.1 transforme la sortie d'erreur des programmes en erreur fatale avec 'Stop' :
+# à partir d'ici, on vérifie les codes de retour nous-mêmes.
+$ErrorActionPreference = 'Continue'
 function Find-Python {
     $cands = @()
     foreach ($c in 'py', 'python') {
@@ -101,9 +117,13 @@ if (-not $py) {
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'Installation des bibliothèques du calcul exact (une seule fois)...'
     & $py -m pip install --disable-pip-version-check -r (Join-Path $App 'requirements.txt')
+    if ($LASTEXITCODE -ne 0) { Write-Host 'Installation incomplète : le site marchera avec l''optimiseur rapide.' -ForegroundColor Yellow }
 }
 
 # 5. Lancement : le navigateur s'ouvre tout seul. Fermer cette fenêtre arrête le site.
+Write-Host ''
+Write-Host 'Le site va s''ouvrir dans le navigateur. Laisse cette fenêtre ouverte (tu peux la réduire) :' -ForegroundColor Green
+Write-Host 'la fermer arrête le site.' -ForegroundColor Green
 Set-Location $App
 $env:PORT = "$Port"
 $env:PYTHONIOENCODING = 'utf-8'
