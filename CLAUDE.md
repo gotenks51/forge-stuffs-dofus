@@ -121,6 +121,10 @@ Vérifications déjà faites :
   objectif « survie » seul (et référence E de l'équilibré) par la méthode de Dinkelbach : max PV − λ(1 − x),
   λ = rapport du stuff précédent, jusqu'à convergence (exact pour le rapport ; rés poussée/crit au point courant).
   Iop Terre 155 équilibré avec les sorts : optimum en ~40 s ; l'optimiseur du navigateur atteint ~97 %.
+- Conseil élément/niveau (bouton « Demander conseil », #advise, ~1 min) : Core.compareElements optimise pour chaque
+  élément un stuff dégâts, un stuff survie et un équilibré (refs communes), puis Core.compareLevels refait l'équilibré
+  du meilleur élément à niveau +5 et +10 (réévalué au niveau réellement requis par les objets) et signale les gains ≥ 2 %.
+  Boutons « Prendre » (charge le stuff et l'élément) et « Passer au niveau N ». Recherche rapide, pas le calcul exact.
 - Les dégâts par tour des sorts sont mémorisés selon les seules stats utiles (DMG_KEYS) : JS et Python.
 
 Les 144 stuffs précalculés (presets.json) l'ont été avec le modèle générique.

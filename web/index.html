@@ -140,6 +140,13 @@ summary{cursor:pointer;font-weight:900;min-height:44px;display:flex;align-items:
 .bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;display:flex;margin:4px 0 2px}
 .bar i{display:block;height:100%}
 .errs{color:var(--bad);font-size:14px;margin:8px 0 0;padding-left:18px}
+.advise button#advise{width:100%;padding:10px;border-radius:10px;border:1px dashed var(--acc);background:transparent;color:var(--acc);font-weight:700}
+#advice{font-size:13px;line-height:1.45}
+#advice .rec{margin:8px 0;padding:8px 10px;border:1px solid var(--acc);border-radius:10px}
+#advice table{width:100%;border-collapse:collapse;margin:6px 0}
+#advice td,#advice th{padding:4px 3px;text-align:right;border-bottom:1px solid rgba(255,255,255,.08)}
+#advice td:first-child,#advice th:first-child{text-align:left}
+#advice button{padding:4px 8px;font-size:12px}
 .hint{font-size:13px;color:var(--mute);margin:0 0 8px}
 .sl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
 .sr{display:grid;grid-template-columns:2.6em 20px minmax(0,1fr);align-items:center;gap:5px;width:100%;border:0;background:none;border-radius:8px;padding:4px 2px;min-height:40px;text-align:left}
@@ -294,6 +301,7 @@ details p,details li{color:var(--mute)}
     <div><span class="lab">Éléments joués (un ou plusieurs)</span><div class="chips" id="els" role="group" aria-label="Éléments"></div></div>
     <div><span class="lab">Dommages de poussée</span><div class="chips" id="pushes" role="group" aria-label="Dommages de poussée"></div></div>
   </div>
+  <div class="advise"><button id="advise">Quel élément, quel niveau ? Demander conseil (environ 1 min)</button><div id="advice"></div></div>
   <div><span class="lab">Objectif</span><div class="chips" id="goals" role="group" aria-label="Objectif"></div></div>
   <div id="minresw"><span class="lab">Résistances minimales en PvP (moyenne des 5 éléments, plafond 50 %)</span><div class="chips" id="minres" role="group" aria-label="Résistances minimales"></div></div>
   <div><span class="lab">Exos (forgemagie : 1 PA, 1 PM et 1 PO au plus, un par objet)</span><div class="chips" id="exos" role="group" aria-label="Exos"></div></div>

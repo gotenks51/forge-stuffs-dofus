@@ -662,6 +662,54 @@
     return { eq: res.eq, refs, ev: fin };
   }
 
-  root.Core = { weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
+  // comparateur d'éléments : pour la même demande, meilleur stuff « dégâts » puis stuff équilibré dans chaque
+  // élément (mêmes références pour tous : dégâts max tous éléments confondus, survie max). Recherche rapide.
+  const ELEMENTS = ['Terre', 'Feu', 'Eau', 'Air'];
+  async function compareElements(db, R, opts = {}) {
+    const BY = opts.BY || Object.fromEntries(db.items.map(i => [i.id, i]));
+    const say = opts.progress || (() => { }), tick = opts.tick;
+    const r0 = { dmg: 3000, ehp: 7000 }, rows = [];
+    for (const el of ELEMENTS) {
+      say(`${el} : dégâts maximum`);
+      const d = await optimize(db, { ...R, elements: [el], goal: 'dmg' }, { BY, tick, refs: r0, kicks: 1, tierKicks: 0 });
+      rows.push({ el, dmg: d.ev.sc.dmg, dEq: d.eq });
+    }
+    say('Survie maximum');
+    const e = await optimize(db, { ...R, goal: 'ehp' }, { BY, tick, refs: r0, kicks: 0, tierKicks: 0 });
+    const refs = { dmg: Math.max(...rows.map(r => r.dmg)), ehp: e.ev.sc.ehp };
+    for (const row of rows) {
+      say(`${row.el} : stuff équilibré`);
+      const Rb = { ...R, elements: [row.el], goal: 'bal', w: R.w || 0.5 };
+      const b = await optimize(db, Rb, { BY, tick, refs, kicks: 1, tierKicks: 0, starts: [row.dEq] });
+      Object.assign(row, { bal: b.ev.obj, bDmg: b.ev.sc.dmg, bEhp: b.ev.sc.ehp, bRes: resAvg(b.ev.t), bEq: b.eq });
+    }
+    return { rows, refs };
+  }
+
+  // conseil de niveau : meilleur stuff équilibré quelques niveaux plus haut (mêmes références), niveau
+  // vraiment nécessaire (objet le plus haut du stuff) et objets qui n'étaient pas portables au niveau demandé
+  async function compareLevels(db, R, refs, opts = {}) {
+    const BY = opts.BY || Object.fromEntries(db.items.map(i => [i.id, i]));
+    const say = opts.progress || (() => { }), out = [];
+    const Rb = { ...R, goal: 'bal', w: R.w || 0.5 };
+    const here = await optimize(db, Rb, { BY, tick: opts.tick, refs, kicks: 1, tierKicks: 0, starts: opts.starts || [] });
+    out.push({ level: R.level, need: R.level, obj: here.ev.obj, dmg: here.ev.sc.dmg, ehp: here.ev.sc.ehp, eq: here.eq, items: [] });
+    for (const up of [5, 10]) {
+      const L = Math.min(200, R.level + up);
+      if (L <= out[out.length - 1].level) break;
+      say(`Niveau ${L}`);
+      const r = await optimize(db, { ...Rb, level: L }, { BY, tick: opts.tick, refs, kicks: 1, tierKicks: 0, starts: [here.eq] });
+      const its = Object.values(r.eq).filter(Boolean).map(id => BY[id]).filter(Boolean);
+      const nw = its.filter(it => it.lvl > R.level);
+      const need = Math.max(R.level, ...its.map(it => it.lvl));
+      // évalué au niveau vraiment nécessaire (points de caractéristique et PV de ce niveau)
+      const ev = evalStuff(db, its, { ...Rb, level: need }, refs);
+      if (out.some(o => o.need === need)) continue;
+      out.push({ level: need, need, obj: ev.obj, dmg: ev.sc.dmg, ehp: ev.sc.ehp, eq: r.eq, items: nw.map(it => it.n) });
+    }
+    return out;
+  }
+
+  root.Core = { compareLevels, compareElements, ELEMENTS, weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -435,6 +435,43 @@ async function runOpt(fromCurrent) {
   renderReq(); render(); setTab('stuff');
 }
 
+// ---------- conseils : quel élément, quel niveau ----------
+let ADV = null;
+const pct = (a, b) => (b ? (a / b - 1) * 100 : 0);
+const sgn = x => (x >= 0 ? '+' : '−') + Math.abs(x).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' %';
+async function runAdvice() {
+  if (busy) return; busy = true;
+  const R = { ...S.req }, t0 = Date.now();
+  $('advise').disabled = true;
+  const say = m => { $('advice').innerHTML = `<p class="hint">Conseils : ${esc(m)}…</p>`; };
+  try {
+    const { rows, refs } = await C.compareElements(DB, R, { BY, tick, progress: say });
+    const best = rows.reduce((a, b) => (b.bal > a.bal ? b : a));
+    const lv = await C.compareLevels(DB, { ...R, elements: [best.el] }, refs, { BY, tick, progress: say, starts: [best.bEq] });
+    ADV = { R, rows, lv, best, secs: (Date.now() - t0) / 1000 };
+  } catch (e) { ADV = null; $('advice').innerHTML = `<p class="hint">Les conseils ont échoué : ${esc(e.message)}</p>`; }
+  busy = false; $('advise').disabled = false;
+  renderAdvice();
+}
+function renderAdvice() {
+  if (!ADV) return;
+  const { R, rows, lv, best } = ADV, cname = CLS[R.cls] || 'Classe';
+  const byD = [...rows].sort((a, b) => b.dmg - a.dmg), byS = [...rows].sort((a, b) => b.bEhp - a.bEhp);
+  const lines = [
+    `<b>Pour taper fort</b> : ${byD[0].el} (${fmt(byD[0].dmg)} dégâts par tour, ${sgn(pct(byD[0].dmg, byD[1].dmg))} par rapport à ${byD[1].el}).`,
+    `<b>Meilleur compromis dégâts et survie</b> : ${best.el} (${fmt(best.bDmg)} dégâts, ${fmt(best.bEhp)} PV effectifs, ${fmt(best.bRes)} % de résistances).`,
+    `<b>Pour plus de survie</b> : ${byS[0].el} (stuff équilibré à ${fmt(byS[0].bEhp)} PV effectifs, ${fmt(byS[0].bRes)} % de résistances).`,
+  ];
+  const ups = lv.slice(1).filter(l => pct(l.obj, lv[0].obj) >= 2);
+  const lvTxt = ups.length ? ups.map(l => `<li>Au niveau <b>${l.need}</b> : score équilibré ${sgn(pct(l.obj, lv[0].obj))} (${fmt(l.dmg)} dégâts, ${fmt(l.ehp)} PV effectifs) grâce à ${esc(l.items.slice(0, 6).join(', ') || 'plus de points')}${l.items.length > 6 ? '…' : ''}. <button data-advlv="${l.need}">Passer au niveau ${l.need}</button></li>`).join('')
+    : `<li>Monter de quelques niveaux (jusqu'à ${lv[lv.length - 1].need}) ne change presque rien : le niveau ${R.level} est un bon choix.</li>`;
+  $('advice').innerHTML = `<div class="rec">${cname} niveau ${R.level}, ${R.mode === 'pvp' ? 'PvP' : 'PvM'} :<br>${lines.join('<br>')}</div>
+    <table><tr><th>Élément</th><th>Dégâts max</th><th>Équilibré : dégâts</th><th>PV eff.</th><th>Rés.</th><th></th></tr>
+    ${rows.map(r => `<tr><td>${r.el}</td><td>${fmt(r.dmg)}</td><td>${fmt(r.bDmg)}</td><td>${fmt(r.bEhp)}</td><td>${fmt(r.bRes)} %</td><td><button data-advel="${r.el}">Prendre</button></td></tr>`).join('')}</table>
+    <b>Niveau</b> (élément ${best.el}) :<ul style="margin:4px 0 0;padding-left:18px">${lvTxt}</ul>
+    <p class="hint">Recherche rapide (${fmt(ADV.secs)} s) ; « Prendre » charge le stuff trouvé, puis « Améliorer ce stuff » l'affine selon ton objectif.</p>`;
+}
+
 // ---------- demandes à Claude ----------
 async function initShared() {
   try {
@@ -567,6 +604,8 @@ function bind() {
     else if (d.model) { R.model = d.model; render(); }
     else if (d.sex) { R.sex = d.sex; renderReq(); render(); }
     else if (d.mode) { R.mode = d.mode; renderReq(); render(); }
+    else if (d.advel && ADV) { const r = ADV.rows.find(x => x.el === d.advel); push(); R.elements = [r.el]; S.eq = { ...(R.goal === 'dmg' ? r.dEq : r.bEq) }; S.name = reqLabel(R); renderReq(); render(); setTab('stuff'); setStatus(`Stuff ${r.el} chargé : touche « Améliorer ce stuff » pour l'affiner.`); }
+    else if (d.advlv && ADV) { const l = ADV.lv.find(x => x.need === +d.advlv); push(); R.level = l.need; R.elements = [ADV.best.el]; S.eq = { ...l.eq }; S.name = reqLabel(R); renderReq(); render(); setTab('stuff'); setStatus(`Niveau ${l.need} : stuff chargé, touche « Améliorer ce stuff » pour l'affiner.`); }
     else if (d.minres != null) { R.minres = +d.minres; renderReq(); render(); setStatus('Résistances minimales changées : relance une optimisation.'); }
     else if (d.el) { const i = R.elements.indexOf(d.el); if (i >= 0 && R.elements.length > 1) R.elements.splice(i, 1); else if (i < 0) R.elements.push(d.el); renderReq(); render(); }
     else if (d.push != null) { R.cells = +d.push; renderReq(); render(); }
@@ -603,6 +642,7 @@ function bind() {
   $('rare').onchange = () => { S.req.rare = $('rare').checked; render(); };
   $('opt').onclick = () => runOpt(false);
   $('improve').onclick = () => runOpt(true);
+  $('advise').onclick = runAdvice;
   $('ask').onclick = ask;
   $('sheetx').onclick = closeSheet; $('sheetdim').onclick = closeSheet;
   addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen()) closeSheet(); });
