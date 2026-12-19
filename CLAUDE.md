@@ -211,5 +211,7 @@ Reste : exo Invocation, jets forgemagés éditables (overmax).
 - Garder le site utilisable sur un iPhone (largeur 390 px) et sur PC. Tester les deux.
 - Garder les textes du site en français, sans jargon.
 - Ne pas casser `python server.py`, `lancer.bat` ni le lanceur du bureau (tools/app/).
+- L'utilisateur a autorisé à pousser directement sur main (l'appli du bureau se met à jour depuis main) :
+  après les vérifications (parité, 390 px, PC), pousser sur la branche de travail puis sur main.
 - Fichiers en UTF-8 (Windows : toujours `encoding='utf-8'` en Python).
 - Icônes et données : propriété d'Ankama, projet de fan non commercial ; le dire dans le README.
