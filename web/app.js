@@ -278,7 +278,8 @@ function renderSpells(ev) {
     const L = wp.w.dmg.filter(l => l[3] !== 's').map(l => [l[0], l[1], l[2], 1, l[3] === 'v' ? 1 : 0]);
     const melee = (wp.w.po?.[1] ?? 1) <= 1, cc = Math.min(1, Math.max(0, ((wp.w.cc || 0) + t.cri) / 100));
     const n = C.hitRange(t, L, false, melee, tg, true), k = C.hitRange(t, L, true, melee, tg, true, wp.w.cb || 0);
-    weapon = `<div class="sp">${icon(wp, 36)}<div class="spn"><b>${esc(wp.n)}</b> <span class="meta">${wp.w.pa} PA · PO ${wp.w.po?.[0] ?? 1}–${wp.w.po?.[1] ?? 1} · ${wp.w.nb || 1}/tour · arme</span></div><span></span>
+    const wu = usedIds['w' + wp.id] || 0, H = rot ? rot.H : C.H;
+    weapon = `<div class="sp ${wu ? 'use' : ''}">${icon(wp, 36)}<div class="spn"><b>${esc(wp.n)}</b> <span class="meta">${wp.w.pa} PA · PO ${wp.w.po?.[0] ?? 1}–${wp.w.po?.[1] ?? 1} · ${wp.w.nb || 1}/tour · arme (corps à corps)${wp.w.cb ? ` · +${wp.w.cb} en critique` : ''}</span></div>${wu ? `<span class="spu" title="Coups dans la meilleure suite, par tour en moyenne">×${(wu / H).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}/tour</span>` : '<span></span>'}
       <div class="spd"><span>Normal <b>${rng(n)}</b></span><span>Critique <b>${rng(k)}</b> (${Math.round(cc * 100)} %)</span><span>Moyenne <b>${fmt((1 - cc) * n.avg + cc * k.avg)}</b></span></div></div>`;
   }
   const push = (R.level / 2 + 32 + t.doPou) / 4;
@@ -291,7 +292,8 @@ function renderSpells(ev) {
   if (R.model === 'generique') head = `<p class="hint">Modèle générique : 11 dégâts de base par PA, sans tenir compte des sorts. Il sert à comparer ; l'optimiseur l'utilise tant qu'il est choisi.</p>`;
   else if (!rot) head = `<p class="hint">Aucun sort de dégâts de cette classe dans ${esc(R.elements.join('/') || 'Terre')} au niveau ${R.level} : le score utilise le modèle générique.</p>`;
   else {
-    const seq = main.filter(sp => usedIds[sp.id]).map(sp => `${esc(sp.n)} ×${(usedIds[sp.id] / rot.H).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}`).join(', ');
+    const seq = [...(rot.weapon && usedIds[rot.weapon.id] ? [rot.weapon] : []), ...main.filter(sp => usedIds[sp.id])]
+      .map(sp => `${esc(sp.n)}${sp.weapon ? ' (arme)' : ''} ×${(usedIds[sp.id] / rot.H).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}`).join(', ');
     head = `<p class="rot">Meilleure suite pour ${t.pa} PA : <b>${fmt(rot.dpt)}</b> dégâts par tour${(tg.res || tg.fix) ? ' contre cette cible' : ''}<br><span class="meta">${seq} (moyenne sur ${rot.H} tours, relances comprises, une variante par paire)<br>Dans le score, avec le bonus de PM et la poussée : ${fmt(ev.sc.dmg)} par tour.</span></p>`;
   }
   box.innerHTML = `<h3>Sorts et dégâts</h3>${model}${tgt}${head}

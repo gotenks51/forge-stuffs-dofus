@@ -97,7 +97,11 @@ Vérifications déjà faites :
   × (100 + % do sorts)/100 × (100 + % mêlée si portée max ≤ 1, sinon % distance)/100.
   Lignes ignorées : poisons (duration > 0), déclencheurs autres que « I », cibles conditionnelles.
   Le score vise une cible sans résistance ; l'affichage (Core.hit, arrondis à chaque étape) prend la
-  cible réglable R.tgt = {res, fix} : (dégâts − fixe) × (100 − %)/100. Dégâts d'arme : affichés seulement.
+  cible réglable R.tgt = {res, fix} : (dégâts − fixe) × (100 − %)/100.
+  Coups d'arme (CAC) : l'arme portée est un « sort » de plus dans la suite (weaponSpell / weapon_spell, t._wid) :
+  w.pa PA, w.nb coups par tour, critique w.cc + %crit, critique = jet + w.cb (+ do crit), % dommages d'armes (dArm)
+  au lieu de % sorts, lignes de dégâts et de vol de vie (pas les soins). Calcul exact : gain propre de chaque arme
+  au point de linéarisation ajouté à D. Iop 200 PvM dégâts : Marteau R'ture ×0,5/tour, 49 % crit.
 - Modèle générique (R.model = 'generique', ou classe sans sort de dégâts dans ces éléments) :
   PA × 11 × (100 + stat + puissance)/100 × (1 + 0,2 × c) + PA/3,5 × (dommages + dommages élément
   + c × do crit), avec c = min(1, (15 + %crit)/100). En multi-éléments : moyenne des éléments choisis.

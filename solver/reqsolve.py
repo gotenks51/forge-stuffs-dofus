@@ -160,9 +160,12 @@ def exo_candidates(ids, R):
 def totals(ids, R, exo=NOEXO):
     t = base(R)
     its = [ITEMS[i] for i in ids]
+    t['_wid'] = 0
     for it in its:
         for e in it['fx']:
             t[e[0]] = t.get(e[0], 0) + ival(e, R['roll'])
+        if it['slot'] == 'weapon':
+            t['_wid'] = it['id']
     cnt = {}
     for it in its:
         if it['set'] in SETS:
@@ -276,11 +279,11 @@ def best_el(t):
     return b
 
 
-def line_val(t, el, jet, crit, melee, tg):
+def line_val(t, el, jet, crit, melee, tg, weapon=False):
     if el == 'B':
         el = best_el(t)
     x = jet * max(0, 100 + t[ELSTAT[el]] + t['pui']) / 100 + t['do'] + t[ELDOM[el]] + (t['doCri'] if crit else 0)
-    x = x * max(0, 100 + t['dSort']) / 100 * max(0, 100 + (t['dMel'] if melee else t['dDist'])) / 100
+    x = x * max(0, 100 + (t['dArm'] if weapon else t['dSort'])) / 100 * max(0, 100 + (t['dMel'] if melee else t['dDist'])) / 100
     if tg:
         x = (x - tg['fix']) * (100 - tg['res']) / 100
     return max(0, x)
@@ -295,9 +298,9 @@ def cast_value(t, sp, tg):
     c = crit_chance(t, g)
     n = k = 0
     for l in g['d']:
-        n += l[3] * line_val(t, l[0], (l[1] + l[2]) / 2, False, sp['melee'], tg)
+        n += l[3] * line_val(t, l[0], (l[1] + l[2]) / 2, False, sp['melee'], tg, sp.get('weapon', False))
     for l in g['c']:
-        k += l[3] * line_val(t, l[0], (l[1] + l[2]) / 2, True, sp['melee'], tg)
+        k += l[3] * line_val(t, l[0], (l[1] + l[2]) / 2, True, sp['melee'], tg, sp.get('weapon', False))
     return (1 - c) * n + c * k
 
 
@@ -311,11 +314,32 @@ def max_casts(g, pa):
     return min(n, by_pa)
 
 
+_wsp = {}
+
+
+def weapon_spell(wid):
+    """Coups de l'arme (CAC) comme un sort de plus : même règles que weaponSpell en JS."""
+    if wid in _wsp:
+        return _wsp[wid]
+    it = ITEMS.get(wid)
+    w = it.get('w') if it else None
+    lines = [l for l in (w.get('dmg') or []) if l[3] != 's'] if w and (w.get('pa') or 0) >= 1 else []
+    cb = (w or {}).get('cb') or 0
+    _wsp[wid] = None if not lines else {
+        'id': 'w%d' % wid, 'grp': 'w', 'weapon': True, 'melee': (w['po'][1] if w.get('po') else 1) <= 1,
+        'g': {'pa': w['pa'], 'cc': w.get('cc') or 0, 'lt': w.get('nb') or 1, 'lc': 0, 'cd': 0, 'ic0': 0,
+              'd': [[l[0], l[1], l[2], 1] for l in lines], 'c': [[l[0], l[1] + cb, l[2] + cb, 1] for l in lines]}}
+    return _wsp[wid]
+
+
 def rotation(t, R, tg=None):
-    """Meilleure suite de sorts sur H tours (sac à dos à choix multiples, une variante par paire)."""
+    """Meilleure suite de sorts (et coups d'arme) sur H tours (sac à dos à choix multiples, une variante par paire)."""
     L = class_spells(R)
     if not L:
         return None
+    W = weapon_spell(t['_wid']) if t.get('_wid') else None
+    if W:
+        L = L + [W]
     pa = max(1, min(30, t['pa']))
     C = H * pa
     groups, gi = [], {}
@@ -351,7 +375,7 @@ def rotation(t, R, tg=None):
 
 
 DMG_KEYS = ('pa', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doN', 'doT', 'doF', 'doE', 'doA', 'doCri', 'cri', 'dSort',
-            'dMel', 'dDist')
+            'dMel', 'dDist', 'dArm', '_wid')
 _dpt_memo = {}
 
 
@@ -359,7 +383,7 @@ def spell_dpt(t, R):
     """Dégâts par tour des sorts, mémorisés : seules les stats de DMG_KEYS comptent."""
     if not class_spells(R):
         return None
-    key = (R.get('cls', 8), R['level'], tuple(R['elements'])) + tuple(t[k] for k in DMG_KEYS)
+    key = (R.get('cls', 8), R['level'], tuple(R['elements'])) + tuple(t.get(k, 0) for k in DMG_KEYS)
     v = _dpt_memo.get(key)
     if v is None:
         if len(_dpt_memo) > 200000:
@@ -542,6 +566,15 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
     t0, hp0, rf = lin
     kd = grad_dmg(t0, R)
     D = sum(int(round(1000 * w)) * T[k] for k, w in kd.items() if w)
+    # coups d'arme : valeur propre de chaque arme au point de linéarisation (dégâts avec elle - sans arme)
+    if class_spells(R) and goal != 'ehp':
+        tw = dict(t0, _wid=0)
+        d0 = score(tw, R)['dmg']
+        for it in P:
+            if it['slot'] == 'weapon' and weapon_spell(it['id']):
+                gain = score(dict(t0, _wid=it['id']), R)['dmg'] - d0
+                if gain > 0:
+                    D = D + int(round(1000 * gain)) * x[it['id']]
     # survie = PV / (1 - x) + 0,5 rés poussée + 0,5 rés crit, avec x = S / 2000,
     # S = 4 × somme des rés % (plafonnées à 50) + somme des rés fixes
     caps = []
@@ -584,7 +617,7 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
 
 
 GRAD = {'for': 20, 'int': 20, 'cha': 20, 'agi': 20, 'pui': 20, 'do': 5, 'doT': 5, 'doF': 5, 'doE': 5, 'doA': 5,
-        'doN': 5, 'doCri': 5, 'cri': 5, 'doPou': 5, 'dSort': 5, 'dMel': 5, 'dDist': 5, 'pa': 1, 'pm': 1}
+        'doN': 5, 'doCri': 5, 'cri': 5, 'doPou': 5, 'dSort': 5, 'dMel': 5, 'dDist': 5, 'dArm': 5, 'pa': 1, 'pm': 1}
 
 
 def grad_dmg(t0, R):

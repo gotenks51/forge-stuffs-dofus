@@ -52,7 +52,7 @@
   function cloner(stats) {
     let f = CLONERS.get(stats);
     if (!f) {
-      const keys = [...new Set([...stats, 'pa', 'pm', 'po', ...CARACS, '_setbonus', '_sets'])];
+      const keys = [...new Set([...stats, 'pa', 'pm', 'po', ...CARACS, '_setbonus', '_sets', '_wid'])];
       try { f = new Function('b', 'return {' + keys.map(k => `${JSON.stringify(k)}: b[${JSON.stringify(k)}] || 0`).join(',') + '};'); }
       catch (e) { f = b => { const o = {}; for (const k of keys) o[k] = b[k] || 0; return o; }; } // page qui interdit new Function
       CLONERS.set(stats, f);
@@ -125,7 +125,10 @@
   function totals(db, items, R, exo = NOEXO) { return finish(rawTotals(db, items, R), R, exo); }
   function rawTotals(db, items, R, base) {
     const t = cloner(db.stats)(base || baseStats(db.stats, R));
-    for (const it of items) for (const e of it.fx) t[e[0]] = (t[e[0]] || 0) + itemVal(e, R.roll);
+    for (const it of items) {
+      for (const e of it.fx) t[e[0]] = (t[e[0]] || 0) + itemVal(e, R.roll);
+      if (it.slot === 'weapon') { t._wid = it.id; weaponSpell(it); }
+    }
     const counts = {};
     for (const it of items) if (it.set != null && db.sets[it.set]) counts[it.set] = (counts[it.set] || 0) + 1;
     let setbonus = 0;
@@ -141,6 +144,7 @@
   function addItem(db, p, it, R) {
     const t = cloner(db.stats)(p);
     for (const e of it.fx) t[e[0]] = (t[e[0]] || 0) + itemVal(e, R.roll);
+    if (it.slot === 'weapon') { t._wid = it.id; weaponSpell(it); }
     if (it.set != null && db.sets[it.set]) {
       const st = it.set, c = p._sets[st] || 0, B = db.sets[st].b;
       const old = B[String(c)], nw = B[String(c + 1)];
@@ -247,10 +251,10 @@
     return b;
   }
   // valeur continue d'une ligne (score) ; tg = {res, fix} ou null
-  function lineVal(t, el, jet, crit, melee, tg) {
+  function lineVal(t, el, jet, crit, melee, tg, weapon) {
     if (el === 'B') el = bestEl(t);
     let x = jet * Math.max(0, 100 + t[ELSTAT[el]] + t.pui) / 100 + t.do + t[ELDOM[el]] + (crit ? t.doCri : 0);
-    x = x * Math.max(0, 100 + t.dSort) / 100 * Math.max(0, 100 + (melee ? t.dMel : t.dDist)) / 100;
+    x = x * Math.max(0, 100 + (weapon ? t.dArm : t.dSort)) / 100 * Math.max(0, 100 + (melee ? t.dMel : t.dDist)) / 100;
     if (tg) x = (x - tg.fix) * (100 - tg.res) / 100;
     return Math.max(0, x);
   }
@@ -258,8 +262,8 @@
   function castValue(t, sp, tg) {
     const g = sp.g, c = critChance(t, g);
     let n = 0, k = 0;
-    for (const l of g.d) n += l[3] * lineVal(t, l[0], (l[1] + l[2]) / 2, false, sp.melee, tg);
-    for (const l of g.c) k += l[3] * lineVal(t, l[0], (l[1] + l[2]) / 2, true, sp.melee, tg);
+    for (const l of g.d) n += l[3] * lineVal(t, l[0], (l[1] + l[2]) / 2, false, sp.melee, tg, sp.weapon);
+    for (const l of g.c) k += l[3] * lineVal(t, l[0], (l[1] + l[2]) / 2, true, sp.melee, tg, sp.weapon);
     return (1 - c) * n + c * k;
   }
   function maxCasts(g, pa) {
@@ -269,10 +273,24 @@
     else n = per >= 1e9 ? byPa : Math.max(0, H - g.ic0) * per;
     return Math.min(n, byPa);
   }
+  // coups de l'arme (CAC) : un « sort » de plus dans la suite. Lignes de dégâts et de vol de vie (pas les soins),
+  // jet moyen ; critique = jet + bonus critique de l'arme ; % dommages d'armes au lieu de % dommages aux sorts
+  const WSP = {};
+  function weaponSpell(it) {
+    if (it.id in WSP) return WSP[it.id];
+    const w = it.w, lines = w && w.pa >= 1 ? (w.dmg || []).filter(l => l[3] !== 's') : [];
+    const cb = (w && w.cb) || 0;
+    return (WSP[it.id] = !lines.length ? null : {
+      id: 'w' + it.id, grp: 'w', n: it.n, weapon: true, melee: (w.po ? w.po[1] : 1) <= 1,
+      g: { pa: w.pa, cc: w.cc || 0, lt: w.nb || 1, lc: 0, cd: 0, ic0: 0, po: w.po || [1, 1],
+        d: lines.map(l => [l[0], l[1], l[2], 1]), c: lines.map(l => [l[0], l[1] + cb, l[2] + cb, 1]) } });
+  }
+  const weaponOf = t => (t._wid && WSP[t._wid]) || null;
   // meilleure suite de sorts : sac à dos à choix multiples (une variante par paire), PA de H tours
   function rotation(t, R, tg) {
-    const L = classSpells(R);
-    if (!L) return null;
+    const L0 = classSpells(R);
+    if (!L0) return null;
+    const W = weaponOf(t), L = W ? L0.concat([W]) : L0;
     const pa = Math.max(1, Math.min(30, t.pa)), C = H * pa;
     const groups = [], gi = {};
     for (const sp of L) { if (!(sp.grp in gi)) { gi[sp.grp] = groups.length; groups.push([]); } groups[gi[sp.grp]].push(sp); }
@@ -301,7 +319,7 @@
     const casts = {};
     let c = C;
     for (let i = picks.length - 1; i >= 0; i--) { const w = picks[i][0][c]; if (w) { const [id, k] = picks[i][1][w]; casts[id] = k; c -= w; } }
-    return { dpt: dp[C] / H, casts, H, spells: L };
+    return { dpt: dp[C] / H, casts, H, spells: L, weapon: W };
   }
   // dégâts affichés, comme en jeu (arrondis à chaque étape) ; mult = % dommages aux sorts ou d'armes
   function hit(t, el, jet, crit, melee, tg, weapon) {
@@ -340,7 +358,8 @@
       for (const sp of L) { if (!(sp.grp in gi)) { gi[sp.grp] = groups.length; groups.push([]); } groups[gi[sp.grp]].push(sp); }
       L.groups = groups;
     }
-    for (const grp of L.groups) {
+    const W = weaponOf(t), GR = W ? L.groups.concat([[W]]) : L.groups;
+    for (const grp of GR) {
       best.fill(-1, 0, C + 1);
       for (const sp of grp) {
         const v = castValue(t, sp, null), m = maxCasts(sp.g, pa);
@@ -369,7 +388,7 @@
     return dp[C] / H;
   }
   // mémoire des dégâts par tour : seules ces stats comptent (le reste du stuff ne change rien)
-  const DMG_KEYS = ['pa', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doN', 'doT', 'doF', 'doE', 'doA', 'doCri', 'cri', 'dSort', 'dMel', 'dDist'];
+  const DMG_KEYS = ['pa', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doN', 'doT', 'doF', 'doE', 'doA', 'doCri', 'cri', 'dSort', 'dMel', 'dDist', 'dArm', '_wid'];
   let dptMemo = new Map();
   function spellDpt(t, R) {
     if (!classSpells(R)) return null;
@@ -643,6 +662,6 @@
     return { eq: res.eq, refs, ev: fin };
   }
 
-  root.Core = { resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
+  root.Core = { weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);
