@@ -19,6 +19,11 @@ LOCK = threading.Lock()  # un calcul exact à la fois (le solveur utilise déjà
 
 
 class Handler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # le navigateur redemande toujours les fichiers : une mise à jour du site se voit tout de suite
+        self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
+
     def __init__(self, *a, **k):
         super().__init__(*a, directory=os.path.join(ROOT, 'web'), **k)
 

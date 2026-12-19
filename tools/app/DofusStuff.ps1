@@ -31,15 +31,7 @@ function Stop-WithMessage($msg) {
     exit 1
 }
 
-# 1. Déjà lancé ? On ouvre simplement le navigateur.
-$running = $false
-try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "$Url/api/health" | Out-Null; $running = $true } catch {}
-if ($running) {
-    try { Start-Process $Url } catch { Write-Host "Le site tourne déjà : ouvre $Url dans ton navigateur." }
-    exit 0
-}
-
-# 2. Mise à jour : on compare la dernière version publiée avec celle installée.
+# 1. Dernière version publiée, comparée à celle installée.
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 $have = if (Test-Path $VerFile) { (Get-Content $VerFile -Raw).Trim() } else { '' }
 $sha = $null
@@ -49,6 +41,25 @@ try {
 } catch {
     Write-Host 'Pas de connexion à GitHub : on garde la version déjà installée.'
 }
+
+# 2. Déjà lancé ? À jour : on ouvre le navigateur. Sinon on arrête l'ancien serveur pour le mettre à jour.
+$running = $false
+try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "$Url/api/health" | Out-Null; $running = $true } catch {}
+if ($running) {
+    if (-not $sha -or $sha -eq $have) {
+        try { Start-Process $Url } catch { Write-Host "Le site tourne déjà : ouvre $Url dans ton navigateur." }
+        exit 0
+    }
+    Write-Host "Nouvelle version : arrêt de l'ancien serveur..."
+    try {
+        Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop | ForEach-Object {
+            $pr = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue
+            if ($pr -and $pr.ProcessName -like 'python*') { Stop-Process -Id $pr.Id -Force }
+        }
+        Start-Sleep -Seconds 1
+    } catch { Write-Host "Ferme la fenêtre de l'ancien serveur puis relance Dofus Stuff." }
+}
+
 if ($sha -and ($sha -ne $have -or -not (Test-Path (Join-Path $App 'server.py')))) {
     Write-Host 'Téléchargement de la dernière version...'
     $zip = Join-Path $Root 'maj.zip'
