@@ -166,7 +166,7 @@ def totals(ids, R, exo=NOEXO):
     for s, c in cnt.items():
         for code, v in SETS[s]['b'].get(str(c), []):
             t[code] = t.get(code, 0) + v
-        sb += max(0, c - 1)
+        sb += 1 if c >= 2 else 0   # règle 3.7 : nombre de panoplies qui donnent un bonus
     over = {}
     for k in EXO:
         t[k] = t.get(k, 0) + exo.get(k, 0)
@@ -480,9 +480,7 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
         for k in range(2, n + 1):
             for code, v in s['b'].get(str(k), []):
                 ex[code].append((v, z[k]))
-        es = m.NewIntVar(0, n, '')
-        m.Add(es == sum((k - 1) * z[k] for k in range(2, n + 1)))
-        sbt.append(es)
+        sbt.append(sum(z[k] for k in range(2, n + 1)))   # 1 si la panoplie donne un bonus (règle 3.7)
     SB = sum(sbt) if sbt else 0
     T = {k: b.get(k, 0) + sum(v * var for v, var in ex[k]) for k in DB['stats']}
     # exos : un PA, un PM, un PO au plus, chacun sur un objet forgemageable distinct qui n'a pas la stat

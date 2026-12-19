@@ -130,7 +130,7 @@
     for (const [s, c] of Object.entries(counts)) {
       const b = db.sets[s].b[String(c)];
       if (b) for (const [code, v] of b) t[code] = (t[code] || 0) + v;
-      setbonus += Math.max(0, c - 1);
+      if (c >= 2) setbonus += 1; // règle 3.7 : nombre de panoplies qui donnent un bonus
     }
     t._setbonus = setbonus; t._sets = counts;
     return t;
@@ -144,7 +144,7 @@
       const old = B[String(c)], nw = B[String(c + 1)];
       if (old) for (const [code, v] of old) t[code] -= v;
       if (nw) for (const [code, v] of nw) t[code] = (t[code] || 0) + v;
-      if (c >= 1) t._setbonus += 1;
+      if (c === 1) t._setbonus += 1; // la panoplie devient active
       t._sets = Object.assign({}, p._sets); t._sets[st] = c + 1;
     }
     return t;

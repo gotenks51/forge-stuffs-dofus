@@ -59,8 +59,9 @@ Vérifications déjà faites :
   pour les deux), 2 anneaux distincts, 6 Dofus/trophées distincts. Les trophées mineur/normal/majeur
   d'un même type se cumulent ; deux trophées identiques, non.
 - Conditions d'équipement (arbres ET/OU) évaluées sur les totaux du personnage, y compris
-  « Bonus de panoplies < 2 » des trophées de 3e génération : la somme sur les panoplies de
-  max(0, objets portés − 1) doit être ≤ 1.
+  « Bonus de panoplies < 2 » des trophées (Remueur…) : règle 3.7, = nombre de panoplies dont au moins
+  2 objets sont portés ; une seule panoplie, même complète, est permise, deux panoplies actives non.
+  (Avant la 3.7 : somme de max(0, objets − 1) ≤ 1.)
 - Bonus de panoplie : valeur totale pour le nombre d'objets portés (pas incrémentale).
 - Les 20 classes ont les mêmes coûts de caractéristiques en 3.8 : paliers 1/2/3/4 points par stat
   aux seuils 0/100/200/300 ; Vitalité 1 pour 1 ; Sagesse 3 pour 1. 6 PA (7 dès le niveau 100), 3 PM.
