@@ -263,7 +263,12 @@ function spellRow(sp, t, tg, used, H, R) {
     <div class="spn"><b>${esc(sp.n)}</b> ${els.map(e => `<img class="si" src="img/stats/${ELIC[e]}.png" alt="${e}">`).join('')}
       <span class="meta">${sp.gn > 1 ? `Grade ${sp.gi}/${sp.gn}${sp.next ? ` (grade ${sp.gi + 1} au niveau ${sp.next})` : ''} · ` : ''}${g.pa} PA · PO ${g.po[0]}–${g.po[1]}${sp.melee ? ' (mêlée)' : ''}${lim ? ' · ' + lim : ''}${g.pou ? ` · pousse ${g.pou}` : ''}</span></div>
     ${used ? `<span class="spu" title="Lancers dans la meilleure suite, par tour en moyenne">×${(used / H).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}/tour</span>` : '<span></span>'}
-    <div class="spd"><span>Normal <b>${rng(n)}</b></span>${k ? `<span>Critique <b>${rng(k)}</b> (${Math.round(c * 100)} %)</span>` : '<span class="meta">Pas de critique</span>'}<span>Moyenne <b>${fmt(avg)}</b>${steal}${rand}</span></div></div>`;
+    <div class="spd"><span>Normal <b>${rng(n)}</b></span>${k ? `<span>Critique <b>${rng(k)}</b> (${Math.round(c * 100)} %)</span>` : '<span class="meta">Pas de critique</span>'}<span>Moyenne <b>${fmt(avg)}</b>${steal}${rand}</span></div>${g.pou ? pushLine(g.pou, avg, t, R) : ''}</div>`;
+}
+// dégâts de poussée contre un obstacle : (niveau/2 + do pou + 32) × cases restantes / 4, sans critique ni % de résistance
+function pushLine(pou, avg, t, R) {
+  const base = R.level / 2 + 32 + t.doPou, dmg = k => Math.max(0, Math.floor(base * k / 4));
+  return `<div class="spd"><span>Poussée contre un obstacle : <b>${fmt(dmg(1))}</b> (1 case) à <b>${fmt(dmg(pou))}</b> (${pou} cases)</span><span>Coup + poussée ${pou} cases : <b>${fmt(avg + dmg(pou))}</b></span></div>`;
 }
 function renderSpells(ev) {
   const R = S.req, t = ev.t, box = $('spells');
