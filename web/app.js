@@ -27,11 +27,11 @@ const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre'
 const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0]);
 const refs = () => refsBySig[sig(S.req)];
 
-let ROWS = 46;
+let ROWS = 46, IMGV = ''; // IMGV : version des planches d'icônes (une ancienne planche gardée par le navigateur décalerait tout)
 function icon(it, s = 44, cls = '') {
   if (it && it.ic != null) { // positions en % : l'icône garde le bon cadrage quelle que soit sa taille
     const col = it.ic % 64, row = Math.floor(it.ic / 64);
-    return `<span class="ico ${cls}" style="width:${s}px;height:${s}px;background-image:url(img/items.webp);background-size:6400% ${ROWS * 100}%;background-position:${col / 63 * 100}% ${ROWS > 1 ? row / (ROWS - 1) * 100 : 0}%"></span>`;
+    return `<span class="ico ${cls}" style="width:${s}px;height:${s}px;background-image:url(img/items.webp?v=${IMGV});background-size:6400% ${ROWS * 100}%;background-position:${col / 63 * 100}% ${ROWS > 1 ? row / (ROWS - 1) * 100 : 0}%"></span>`;
   }
   const g = it && GHOST[it.slot];
   if (g && g !== it && g.ic != null) return icon(g, s, 'ghost');
@@ -248,7 +248,7 @@ let SPROWS = 1;
 function spIcon(sp, sz = 36) {
   if (sp.ic == null) return `<span class="ico" style="width:${sz}px;height:${sz}px;background:var(--slot)"></span>`;
   const col = sp.ic % 64, row = Math.floor(sp.ic / 64);
-  return `<span class="ico" style="width:${sz}px;height:${sz}px;background-image:url(img/spells.webp);background-size:6400% ${SPROWS * 100}%;background-position:${col / 63 * 100}% ${SPROWS > 1 ? row / (SPROWS - 1) * 100 : 0}%"></span>`;
+  return `<span class="ico" style="width:${sz}px;height:${sz}px;background-image:url(img/spells.webp?v=${IMGV});background-size:6400% ${SPROWS * 100}%;background-position:${col / 63 * 100}% ${SPROWS > 1 ? row / (SPROWS - 1) * 100 : 0}%"></span>`;
 }
 const ELIC = { N: 'neutre', T: 'terre', F: 'feu', E: 'eau', A: 'air' };
 const rng = r => r.min === r.max ? fmt(r.min) : `${fmt(r.min)} à ${fmt(r.max)}`;
@@ -710,6 +710,7 @@ async function start(data) {
   } catch (e) { setProg("La base n'a pas pu être chargée. Recharge la page."); return; }
   BY = Object.fromEntries(DB.items.map(i => [i.id, i]));
   ROWS = Math.floor(Math.max(...DB.items.map(i => i.ic ?? 0)) / 64) + 1;
+  IMGV = encodeURIComponent(`${DB.version || ''}-${DB.updated || ''}-${ROWS}`);
   for (const [slot, n] of Object.entries(GHOST_NAMES)) GHOST[slot] = DB.items.find(i => i.n === n && i.ic != null) || DB.items.find(i => i.slot === slot && i.ic != null);
   CLS = Object.fromEntries(DB.classes.map(c => [c.id, c.n]));
   if (!(data && data.S)) {
