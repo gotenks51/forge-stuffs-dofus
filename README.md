@@ -9,12 +9,17 @@ meilleure panoplie parmi les 3 815 équipements du jeu.
 
 ## Lancer sur Windows (appli sur le bureau, conseillé)
 
-1. Télécharge ce projet : bouton vert **Code** > **Download ZIP**, puis **Extraire tout**.
-2. Dans le dossier extrait, double-clique sur **`Installer sur le bureau.bat`** (une seule fois).
-   L'icône **Dofus Stuff** apparaît sur le bureau ; tu peux ensuite supprimer le ZIP et le dossier.
-3. Double-clique sur **Dofus Stuff** quand tu veux jouer avec : il télécharge tout seul la dernière
-   version du site (branche main), installe Python et OR-Tools la première fois si besoin,
-   puis ouvre le site sur http://localhost:8000
+1. Ouvre **PowerShell** : touche Windows, tape `powershell`, Entrée.
+2. Colle cette ligne puis appuie sur Entrée (une seule fois) :
+
+   ```
+   irm https://raw.githubusercontent.com/gotenks51/forge-stuffs-dofus/main/tools/app/installer.ps1 | iex
+   ```
+
+   L'icône **Dofus Stuff** apparaît sur le bureau et le site s'ouvre. Rien à télécharger à la main :
+   Windows ne bloque pas cette installation (contrairement aux fichiers .bat d'un ZIP).
+3. Ensuite, double-clique sur **Dofus Stuff** : il télécharge tout seul la dernière version du site
+   (branche main), installe Python et OR-Tools la première fois si besoin, puis ouvre http://localhost:8000
 4. Pour arrêter : ferme la fenêtre « Dofus Stuff » réduite dans la barre des tâches.
 
 Le lanceur et la version installée sont dans `%LOCALAPPDATA%\DofusStuff` ; les stuffs enregistrés sur le PC

@@ -18,7 +18,8 @@ le détail de chaque stat, une estimation des dégâts de chaque sort, les parch
 ```
 server.py            serveur local (Python, bibliothèque standard + OR-Tools) : sert web/ et POST /api/solve
 lancer.bat           double-clic sous Windows : installe si besoin et lance le serveur
-Installer sur le bureau.bat  crée le raccourci « Dofus Stuff » (tools/app/installer.ps1) ; le raccourci lance
+tools/app/installer.ps1  crée le raccourci « Dofus Stuff » ; installation par une ligne collée dans PowerShell
+                     (irm …/main/tools/app/installer.ps1 | iex : pas de .bat, que Windows bloque ; fichier sans BOM) ; le raccourci lance
                      tools/app/DofusStuff.ps1 copié dans %LOCALAPPDATA%\DofusStuff : met à jour depuis la branche main
                      (codeload.github.com), installe Python (winget) et OR-Tools si besoin, lance server.py
 solver/reqsolve.py   solveur EXACT (CP-SAT) d'une demande, toute classe/tout niveau ; formules = web/core.js
