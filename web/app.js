@@ -51,7 +51,10 @@ function evaluate(eq, R = S.req) {
 const setStatus = m => { $('status').textContent = m; };
 const setProg = m => { $('prog').textContent = m; };
 function push() { hist.push(JSON.stringify(S.eq)); if (hist.length > 50) hist.shift(); $('undo').disabled = false; }
-function snapState() { window.claude?.hot?.snapshot?.(() => ({ S, picking })); }
+function snapState() {
+  window.claude?.hot?.snapshot?.(() => ({ S, picking }));
+  try { if (S) localStorage.setItem('forge-current', JSON.stringify({ S, picking })); } catch (e) { } // le stuff ouvert survit au rechargement
+}
 
 // ---------- demande ----------
 function renderReq() {
@@ -485,7 +488,7 @@ async function initShared() {
     if (id) store = db.collection('data/users/' + id);
   } catch (e) { }
   $('h-asked').closest('section').hidden = !shared;
-  $('savenote').textContent = store ? 'Tes stuffs sont enregistrés sur ton compte et ne sont visibles que par toi.' : 'Enregistrement dans ce navigateur uniquement. Utilise « Copier le code » pour garder un stuff ailleurs.';
+  $('savenote').textContent = store ? 'Tes stuffs sont enregistrés sur ton compte et ne sont visibles que par toi.' : 'Enregistrement dans ce navigateur uniquement. Utilise « Copier le code » pour garder un stuff ailleurs. La première colonne est le stuff ouvert dans l\'onglet Stuff.';
   loadSaved(); renderReqs();
 }
 async function askLocal() {
@@ -555,11 +558,11 @@ async function delBuild(key) {
   loadSaved();
 }
 function renderCompare(cur) {
-  const cols = [{ name: 'Actuel', ev: cur, R: S.req }, ...saved.map(s => ({ name: s.name, ev: evaluate(s.eq, s.req || S.req), R: s.req || S.req, key: s.key }))];
+  const cols = [{ name: 'Stuff ouvert', sub: S.name, ev: cur, R: S.req }, ...saved.map(s => ({ name: s.name, ev: evaluate(s.eq, s.req || S.req), R: s.req || S.req, key: s.key }))];
   const rows = [['Classe', c => CLS[c.R.cls] || '', null], ['Niveau', c => c.ev.t._level, null], ['PA', c => c.ev.t.pa, 1], ['PM', c => c.ev.t.pm, 1], ['PO', c => c.ev.t.po, 1],
     ['PV', c => c.ev.t._hp, 1], ['Puissance', c => c.ev.t.pui, 1], ['Dommages', c => c.ev.t.do, 1], ['Do pou', c => c.ev.t.doPou, 1], ['% Critique', c => c.ev.t.cri, 1],
     ['Sagesse', c => c.ev.t.sag, 1], ['Rés. % moy.', c => +c.ev.sc.res.toFixed(1), 1], ['Dégâts / tour', c => Math.round(c.ev.sc.dmg), 1], ['PV effectifs', c => Math.round(c.ev.sc.ehp), 1], ['Erreurs', c => c.ev.errs.length, -1]];
-  const head = `<thead><tr><th>Stat</th>${cols.map(c => `<th>${esc(c.name)}${c.key ? `<br><button data-load="${esc(c.key)}" style="min-height:34px;padding:2px 8px;font-size:13px">Charger</button> <button data-del="${esc(c.key)}" style="min-height:34px;padding:2px 8px;font-size:13px">Suppr.</button>` : ''}</th>`).join('')}</tr></thead>`;
+  const head = `<thead><tr><th>Stat</th>${cols.map(c => `<th>${esc(c.name)}${c.sub ? `<br><small style="font-weight:400;color:var(--mute)">${esc(c.sub)}</small>` : ''}${c.key ? `<br><button data-load="${esc(c.key)}" style="min-height:34px;padding:2px 8px;font-size:13px">Charger</button> <button data-del="${esc(c.key)}" style="min-height:34px;padding:2px 8px;font-size:13px">Suppr.</button>` : ''}</th>`).join('')}</tr></thead>`;
   const body = rows.map(([n, f, dir]) => {
     const vals = cols.map(f), nums = vals.filter(v => typeof v === 'number');
     const best = dir == null || cols.length < 2 ? null : dir > 0 ? Math.max(...nums) : Math.min(...nums);
@@ -681,6 +684,7 @@ function placeSpells() {
 }
 WIDE.addEventListener?.('change', placeSpells);
 async function start(data) {
+  if (!(data && data.S)) { try { const c = JSON.parse(localStorage.getItem('forge-current') || 'null'); if (c && c.S) data = c; } catch (e) { } }
   S = Object.assign(defaults(), data && data.S ? data.S : {});
   S.req = Object.assign(defReq(), S.req || {});
   if (!S.req.exos) { S.req.exos = 'auto'; S.req.xpa = S.req.xpm = S.req.xpo = 0; } // anciennes sauvegardes
