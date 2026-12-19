@@ -384,7 +384,7 @@ def score(t, R):
     return dict(dmg=(elem + push) * pmf, elem=elem * pmf, push=push * pmf, ehp=ehp, hp=hp, res=r * 100)
 
 
-def objective(ids, R, goal, refs):
+def objective(ids, R, goal, refs, fast=False):
     """Valeur d'un stuff avec les meilleurs exos possibles (même choix que evalStuff en JS)."""
     allc = exo_candidates(ids, R)
 
@@ -400,10 +400,15 @@ def objective(ids, R, goal, refs):
     if len(allc) > len(top) and any(cond_pa_pm(ITEMS[i].get('cond')) and not cond_ok(ITEMS[i].get('cond'), best[2])
                                     for i in ids):
         best = try_all(allc)
-    t = best[2]
-    if (R.get('exos') or 'auto') == 'auto' and any(t['_exo'][k] and t['_over'].get(k) for k in EXO):
-        exo = {k: 1 if t['_exo'][k] and not t['_over'].get(k) else 0 for k in EXO}
-        best = (best[0], best[1], totals(ids, R, exo), best[3])
+    # exos inutiles retirés (auto) : gardés seulement s'ils améliorent le score (même code que evalStuff en JS)
+    if not fast and (R.get('exos') or 'auto') == 'auto':
+        for k in EXO:
+            if not best[2]['_exo'][k]:
+                continue
+            exo = dict(best[2]['_exo'], **{k: 0})
+            r = objective1(ids, R, goal, refs, exo)
+            if r[0] >= best[0] - 1e-12:
+                best = r
     return best
 
 
@@ -610,7 +615,7 @@ def polish(ids, R, goal, refs, passes=8):
         if pick is not None:
             left.remove(pick)
         cur.append(pick)
-    best = objective([i for i in cur if i], R, goal, refs)[0]
+    best = objective([i for i in cur if i], R, goal, refs, fast=True)[0]
     for _ in range(passes):
         moved = False
         for k, (key, s) in enumerate(SLOTS):
@@ -621,7 +626,7 @@ def polish(ids, R, goal, refs, passes=8):
                 ids2 = [i for i in tr if i]
                 if len(set(ids2)) != len(ids2):
                     continue
-                o = objective(ids2, R, goal, refs)[0]
+                o = objective(ids2, R, goal, refs, fast=True)[0]
                 if o > best + 1e-9:
                     best, cur, moved = o, tr, True
         if not moved:

@@ -71,8 +71,9 @@ Vérifications déjà faites :
   un exo par objet, sur un objet forgemageable (coiffe, cape, amulette, ceinture, bottes, anneau, arme, bouclier)
   qui n'a pas déjà la stat. R.exos = 'auto' (choisis par l'optimiseur et le solveur exact), 'none', 'main'
   (R.xpa/xpm/xpo = 0 ou 1). En auto : on essaie les ensembles d'exos maximaux faisables (condition de Hall),
-  tous les ensembles seulement si une condition PA/PM d'un objet échoue, puis on retire les exos qui dépassent
-  un plafond. Même code dans core.js (evalStuff) et reqsolve.py (objective). L'ancien « Exo PM sur le Gelano »
+  tous les ensembles seulement si une condition PA/PM d'un objet échoue, puis on retire un à un (PA, PM, PO) les
+  exos qui n'améliorent pas le score (exo PO inutile pour les dégâts, exo au-delà d'un plafond). Ce retrait n'est
+  pas fait pendant l'optimisation (paramètre fast en JS et Python : même valeur). Même code dans core.js (evalStuff) et reqsolve.py (objective). L'ancien « Exo PM sur le Gelano »
   (R.exo) n'existe plus.
 - Objets exclus d'office : objets de PNJ/MJ (sans recette et anormalement forts : voir _blacklist
   dans tools/legacy/optimize.py, champ `bl` dans db.json). Dofus « rares » (champ `rare`) masqués

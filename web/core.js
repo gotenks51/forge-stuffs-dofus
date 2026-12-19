@@ -426,7 +426,7 @@
     ['weapon', 'weapon'], ['shield', 'shield'], ['pet', 'pet'], ['d1', 'dofus'], ['d2', 'dofus'], ['d3', 'dofus'], ['d4', 'dofus'], ['d5', 'dofus'], ['d6', 'dofus']];
 
   // évalue un stuff en choisissant les meilleurs exos ; exo = {pa,pm,po} retenus, carry = objet qui porte chacun
-  function evalStuff(db, its, R, refs, base, raw0) {
+  function evalStuff(db, its, R, refs, base, raw0, fast) {
     const raw = raw0 || rawTotals(db, its, R, base), cl = cloner(db.stats);
     // le score ne baisse jamais avec un exo de plus : on essaie d'abord les ensembles maximaux ;
     // les autres seulement si une condition d'objet (PA/PM) n'est pas remplie
@@ -446,24 +446,31 @@
     if (all.length > top.length && its.some(it => condHasPaPm(it.cond) && !condOk(it.cond, best.t))) {
       best = null; tryAll(all);
     }
-    // un exo qui dépasse le plafond ne sert à rien : on le retire (totaux et score inchangés)
-    if ((R.exos || 'auto') === 'auto' && EXO.some(k => best.exo[k] && best.t._over[k])) {
-      const exo = Object.fromEntries(EXO.map(k => [k, best.exo[k] && !best.t._over[k] ? 1 : 0]));
-      best.exo = exo; best.t = finish(cl(raw), R, exo);
+    // exos inutiles retirés (auto) : un exo est gardé seulement s'il améliore le score (ex. exo PO sans
+    // intérêt pour les dégâts, exo PA au-delà du plafond). Même valeur, stuff plus simple. Pas pendant
+    // l'optimisation (fast) : la valeur est la même.
+    if (!fast && (R.exos || 'auto') === 'auto') {
+      for (const k of EXO) {
+        if (!best.exo[k]) continue;
+        const exo = Object.assign({}, best.exo, { [k]: 0 });
+        const t = finish(cl(raw), R, exo), errs = errors(its, t, R), sc = score(t, R);
+        const obj = objective(sc, t, errs, R, refs);
+        if (obj >= best.obj - 1e-12) best = { its, t, sc, errs, obj, exo };
+      }
     }
     best.carry = exoAssign(its, best.exo) || {};
     return best;
   }
   function makeEval(db, R, _unused, BY) {
     const base = baseStats(db.stats, R); // R ne change pas pendant une optimisation
-    const ev = (eq, refs) => evalStuff(db, Object.values(eq).filter(Boolean).map(id => BY[id]), R, refs, base);
+    const ev = (eq, refs) => evalStuff(db, Object.values(eq).filter(Boolean).map(id => BY[id]), R, refs, base, null, true);
     // essais en série sur un emplacement : le reste du stuff n'est sommé qu'une fois
     ev.slot = (eq, k, refs) => {
       const others = [];
       for (const key in eq) if (key !== k && eq[key]) others.push(BY[eq[key]]);
       const part = rawTotals(db, others, R, base);
-      return id => id == null ? evalStuff(db, others, R, refs, base, part)
-        : evalStuff(db, [...others, BY[id]], R, refs, base, addItem(db, part, BY[id], R));
+      return id => id == null ? evalStuff(db, others, R, refs, base, part, true)
+        : evalStuff(db, [...others, BY[id]], R, refs, base, addItem(db, part, BY[id], R), true);
     };
     return ev;
   }
