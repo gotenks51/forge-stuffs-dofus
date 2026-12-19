@@ -26,7 +26,7 @@ function randomReq() {
   R.elements = ELS.filter(() => rnd() < 0.4); if (!R.elements.length) R.elements = [pick(ELS)];
   R.cells = pick([0, 4, 8]); R.mode = pick(['pvp', 'pvm']); R.goal = pick(['bal', 'dmg', 'ehp', 'sag', 'pp']);
   R.w = pick([0.3, 0.5, 0.7]); R.roll = pick(['max', 'avg']); R.exos = pick(['auto', 'auto', 'none', 'main']);
-  R.minpa = pick([0, 10, 11, 12]); R.minpm = pick([0, 5, 6]); R.minpo = pick([-99, 0, 2]);
+  R.minpa = pick([0, 10, 11, 12]); R.minpm = pick([0, 5, 6]); R.minpo = pick([-99, 0, 2]); R.minres = pick([0, 0, 10, 20, 30]);
   if (rnd() < 0.5) R.parcho = Object.fromEntries(C.CARACS.map(k => [k, pick([0, 37, 100])]));
   if (rnd() < 0.5) R.base = Object.fromEntries(C.CARACS.map(k => [k, Math.floor(rnd() * 300)]));
   if (R.exos === 'main') { R.xpa = pick([0, 1]); R.xpm = pick([0, 1]); R.xpo = pick([0, 1]); }

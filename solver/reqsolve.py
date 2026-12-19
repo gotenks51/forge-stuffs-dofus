@@ -412,14 +412,19 @@ def objective(ids, R, goal, refs, fast=False):
     return best
 
 
+def res_avg(t):
+    return sum(min(M['RES_CAP'], t[k]) for k in RES) / 5
+
+
 def objective1(ids, R, goal, refs, exo):
     t = totals(ids, R, exo)
     sc = score(t, R)
     errs = errors(ids, t, R)
     pen = len(errs) * 5 + max(0, R['minpa'] - t['pa']) * 3 + max(0, R['minpm'] - t['pm']) * 3 \
         + max(0, R['minpo'] - t['po']) * 2
-    if R['mode'] == 'pvp' and goal == 'bal':
+    if R['mode'] == 'pvp':   # PvP : pas de résistance négative, moyenne minimale de résistances % (plafond 50)
         pen += sum(max(0, -t[k]) for k in RES) * 0.05
+        pen += max(0, R.get('minres', 0) - res_avg(t)) * 0.2
     d, e = refs
     if goal == 'dmg':
         v = sc['dmg'] / d
@@ -527,7 +532,7 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
     m.Add(T['pm'] >= R['minpm'])
     m.Add(T['po'] >= R['minpo'])
     m.Add(T['cri'] + M['SPELL_CRIT'] <= 100)
-    if R['mode'] == 'pvp' and goal == 'bal':
+    if R['mode'] == 'pvp':
         for r in RES:
             m.Add(T[r] >= 0)
     # linéarisation autour des totaux t0 : dérivées numériques des dégâts (sorts ou modèle générique)
@@ -541,6 +546,8 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
         v = m.NewIntVar(-300, M['RES_CAP'], '')
         m.Add(v <= T[r])
         caps.append(v)
+    if R['mode'] == 'pvp' and R.get('minres', 0) > 0:
+        m.Add(sum(caps) >= int(math.ceil(5 * R['minres'] - 1e-9)))
     S = 4 * sum(caps) + sum(T[f] for f in FIX)
     m.Add(S <= 1900)                                   # 1 - x >= 0,05 (même borne que le score)
     hpv = T['vit']                                     # PV = constante + vitalité
@@ -675,13 +682,13 @@ def solve_request(R, log=lambda s: None):
         d_ids, _, _ = run_goal(R, 'dmg', (3000, 7000), log)
         e_ids, _, _ = run_goal(R, 'ehp', (3000, 7000), log)
         if d_ids is None:
-            return {'status': 'infaisable', 'message': 'Aucun stuff ne respecte ces contraintes (PA, PM, PO).'}
+            return {'status': 'infaisable', 'message': 'Aucun stuff ne respecte ces contraintes (PA, PM, PO, résistances minimales).'}
         refs = (objective(d_ids, R, 'dmg', (3000, 7000))[1]['dmg'], objective(e_ids, R, 'ehp', (3000, 7000))[1]['ehp'])
     else:
         refs = (3000, 7000)
     ids, o, st = run_goal(R, R['goal'], refs, log)
     if ids is None:
-        return {'status': 'infaisable', 'message': 'Aucun stuff ne respecte ces contraintes (PA, PM, PO).'}
+        return {'status': 'infaisable', 'message': 'Aucun stuff ne respecte ces contraintes (PA, PM, PO, résistances minimales).'}
     obj, sc, t, errs = objective(ids, R, R['goal'], refs)
     return {'status': st, 'items': ids, 'names': [ITEMS[i]['n'] for i in ids], 'refs': {'dmg': refs[0], 'ehp': refs[1]},
             'score': {k: round(v, 1) for k, v in sc.items()}, 'obj': round(obj, 4), 'pa': t['pa'], 'pm': t['pm'],

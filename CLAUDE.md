@@ -99,7 +99,12 @@ Vérifications déjà faites :
 - Facteur PM : 1 + 0,08 × (min(PM, 7) − 5).
 - Survie : PV / (1 − rés% moyenne (plafond 50) − rés fixes moyennes/400) + 0,5 × rés poussée + 0,5 × rés crit.
 - Équilibré = 2 × (w × D/Dref + (1−w) × E/Eref), refs = meilleurs stuffs « dégâts » et « survie »
-  de la même demande. En PvP équilibré, aucune résistance négative.
+  de la même demande.
+- PvP (tous objectifs) : aucune résistance % négative, et moyenne des 5 rés % (plafonnées à 50) ≥ R.minres
+  (0/10/20/30, 20 par défaut ; pénalité 0,2 par point manquant en JS/Python, contrainte dans CP-SAT ; resAvg/res_avg).
+  Iop 130 Terre PvP dégâts : 5,6 % de rés → 20,6 % pour −8 % de dégâts.
+- Exos proposés : encadré « Exos à forgemager » sous l'inventaire, avec PA/PM/PO sans les exos
+  (l'utilisateur croyait avoir 12 PA : c'était 11 + l'exo proposé).
 - Le solveur exact linéarise les dégâts autour du meilleur stuff connu par dérivées numériques
   (grad_dmg, valable pour les deux modèles ; jusqu'à 6 itérations), puis affine par recherche locale sur le vrai score.
   Survie : tangente exacte de PV/(1 − x) (x = (4 × Σ rés % plafonnées + Σ rés fixes)/2000, borne x ≤ 0,95) ;

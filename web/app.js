@@ -22,9 +22,9 @@ let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 } });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, minres: 20, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 } });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
-const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0]);
+const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0]);
 const refs = () => refsBySig[sig(S.req)];
 
 let ROWS = 46;
@@ -65,6 +65,8 @@ function renderReq() {
   $('goals').innerHTML = GOALS.map(([k, n, ic]) => `<button class="chip" data-goal="${k}" aria-pressed="${R.goal === k}"><img src="img/stats/${ic}.png" alt="">${n}</button>`).join('');
   for (const k of ['minpa', 'minpm', 'minpo', 'w', 'roll']) $(k).value = R[k];
   $('rare').checked = R.rare;
+  $('minresw').hidden = R.mode !== 'pvp';
+  $('minres').innerHTML = [0, 10, 20, 30].map(v => `<button class="chip" data-minres="${v}" aria-pressed="${(R.minres || 0) === v}">${v ? v + ' %' : 'Aucune'}</button>`).join('');
   $('exos').innerHTML = EXOS.map(([k, n]) => `<button class="chip" data-exos="${k}" aria-pressed="${(R.exos || 'auto') === k}">${n}</button>`).join('');
   $('excl').innerHTML = R.excluded.length ? R.excluded.map(id => `<button data-unex="${id}">${esc(BY[id] ? BY[id].n : id)} ✕</button>`).join('') : '<span style="font-size:13px;color:#cfe0c9">Aucun</span>';
   $('bname').value = S.name;
@@ -183,6 +185,17 @@ function render() {
       <div class="nm">${esc(cname)}</div>
       <div class="els">${els.map(e => `<img src="img/stats/${ELS.find(x => x[0] === e)[1]}.png" alt="${e}" title="${e}">`).join('')}${+R.cells ? '<img src="img/stats/dmgPoussee.png" alt="Do pou" title="Dommages de poussée">' : ''}</div></div>`
     + slotBtn(dofus[0], ev, '5/3') + dofus.slice(1).map((k, i) => slotBtn(k, ev, `6/${i + 1}`)).join('');
+  // exos proposés : à forgemager en jeu ; on montre aussi les PA/PM/PO sans eux
+  const xs = C.EXO.filter(k => ev.exo && ev.exo[k]);
+  const note = $('exonote');
+  note.hidden = !xs.length;
+  if (xs.length) {
+    const t0 = C.totals(DB, items(), R, { pa: 0, pm: 0, po: 0 });
+    const on = xs.map(k => `1 ${LABEL[k] || k}${ev.carry[k] && BY[ev.carry[k]] ? ' sur ' + esc(BY[ev.carry[k]].n) : ''}`).join(', ');
+    note.innerHTML = `<b>Exos à forgemager :</b> ${on}. Les totaux les comptent. `
+      + `Sans ces exos : <b>${t0.pa} PA, ${t0.pm} PM, ${t0.po} PO</b>`
+      + (R.exos === 'auto' ? ' (choisis « Sans exo » dans la demande pour un stuff sans forgemagie).' : '.');
+  }
   const goalLab = (GOALS.find(g => g[0] === R.goal) || [])[1];
   $('big').innerHTML = `
     ${R.goal === 'bal' ? `<div class="hi"><span>Score équilibré</span><strong>${ev.known ? ev.obj.toFixed(3) : '—'}</strong></div>`
@@ -206,6 +219,7 @@ function render() {
   if (t.pa < R.minpa) extra.push(`PA ${t.pa} sous le minimum demandé (${R.minpa})`);
   if (t.pm < R.minpm) extra.push(`PM ${t.pm} sous le minimum demandé (${R.minpm})`);
   if (t.po < R.minpo) extra.push(`Portée ${t.po} sous le minimum demandé (${R.minpo})`);
+  if (R.mode === 'pvp' && C.resAvg(t) < (R.minres || 0)) extra.push(`Résistances moyennes ${fmt(C.resAvg(t))} % sous le minimum demandé (${R.minres} %)`);
   const left = C.pointsLeft(R);
   if (left < 0) extra.push(`${fmt(-left)} points de caractéristique dépensés en trop`);
   $('errs').innerHTML = [...errs, ...extra].map(e => `<li>${esc(e)}</li>`).join('');
@@ -551,6 +565,7 @@ function bind() {
     else if (d.model) { R.model = d.model; render(); }
     else if (d.sex) { R.sex = d.sex; renderReq(); render(); }
     else if (d.mode) { R.mode = d.mode; renderReq(); render(); }
+    else if (d.minres != null) { R.minres = +d.minres; renderReq(); render(); setStatus('Résistances minimales changées : relance une optimisation.'); }
     else if (d.el) { const i = R.elements.indexOf(d.el); if (i >= 0 && R.elements.length > 1) R.elements.splice(i, 1); else if (i < 0) R.elements.push(d.el); renderReq(); render(); }
     else if (d.push != null) { R.cells = +d.push; renderReq(); render(); }
     else if (d.goal) { R.goal = d.goal; renderReq(); render(); }
@@ -627,6 +642,7 @@ async function start(data) {
   S = Object.assign(defaults(), data && data.S ? data.S : {});
   S.req = Object.assign(defReq(), S.req || {});
   if (!S.req.exos) { S.req.exos = 'auto'; S.req.xpa = S.req.xpm = S.req.xpo = 0; } // anciennes sauvegardes
+  if (S.req.minres == null) S.req.minres = 20; // PvP : résistances minimales par défaut
   if (!S.req.rareV) { S.req.rare = true; S.req.rareV = 1; } // kamas illimités : tous les Dofus autorisés par défaut
   picking = (data && data.picking) || 'hat';
   try {

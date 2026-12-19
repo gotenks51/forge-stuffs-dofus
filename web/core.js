@@ -404,11 +404,16 @@
   }
 
   // Valeur à maximiser pour une requête. refs = {dmg, ehp} pour normaliser l'équilibre.
+  const resAvg = t => RES.reduce((s, k) => s + Math.min(M.RES_CAP, t[k]), 0) / 5;
   function objective(sc, t, errs, R, refs) {
     // R._soft (interne à l'optimiseur du navigateur) : pénalités adoucies pour traverser les zones interdites
     const ks = R._soft ?? 1;
     let pen = ks * (errs.length * 5 + Math.max(0, R.minpa - t.pa) * 3 + Math.max(0, R.minpm - t.pm) * 3 + Math.max(0, R.minpo - t.po) * 2);
-    if (R.mode === 'pvp' && R.goal === 'bal') pen += RES.reduce((s, k) => s + Math.max(0, -t[k]), 0) * 0.05;
+    // PvP : pas de résistance négative, et une moyenne minimale de résistances % (plafonnées à 50)
+    if (R.mode === 'pvp') {
+      pen += RES.reduce((s, k) => s + Math.max(0, -t[k]), 0) * 0.05;
+      pen += ks * Math.max(0, (R.minres || 0) - resAvg(t)) * 0.2;
+    }
     const n = refs || { dmg: 3000, ehp: 7000 };
     let v;
     switch (R.goal) {
@@ -636,6 +641,6 @@
     return { eq: res.eq, refs, ev: fin };
   }
 
-  root.Core = { lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
+  root.Core = { resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);
