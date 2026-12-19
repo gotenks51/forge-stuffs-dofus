@@ -79,7 +79,12 @@ def base(R):
 
 def ival(e, roll):
     # comme Math.round en JS : 0,5 arrondi vers le haut (round() de Python arrondit au pair)
-    return math.floor((e[1] + e[2]) / 2 + 0.5) if roll == 'avg' else e[2]
+    # jets : 'max' parfaits, 'good' bons jets (80 % de la fourchette), 'avg' moyens
+    if roll == 'avg':
+        return math.floor((e[1] + e[2]) / 2 + 0.5)
+    if roll == 'good':
+        return math.floor((2 * e[1] + 8 * e[2]) / 10 + 0.5)
+    return e[2]
 
 
 # ---------- exos (même règles que web/core.js) ----------
@@ -673,7 +678,7 @@ def run_goal(R, goal, refs, log):
 
 
 def solve_request(R, log=lambda s: None):
-    R = dict(dict(cells=4, mode='pvp', goal='bal', w=0.5, minpa=0, minpm=0, minpo=-99, exos='auto', roll='max',
+    R = dict(dict(cells=4, mode='pvp', goal='bal', w=0.5, minpa=0, minpm=0, minpo=-99, exos='auto', roll='good',
                   rare=True, excluded=[], cls=8, model='sorts'), **R)
     t0 = time.time()
     if R['goal'] in ('bal',):

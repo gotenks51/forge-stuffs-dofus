@@ -25,7 +25,7 @@ function randomReq() {
   R.cls = pick(CLASSES); R.model = rnd() < 0.25 ? 'generique' : 'sorts';
   R.elements = ELS.filter(() => rnd() < 0.4); if (!R.elements.length) R.elements = [pick(ELS)];
   R.cells = pick([0, 4, 8]); R.mode = pick(['pvp', 'pvm']); R.goal = pick(['bal', 'dmg', 'ehp', 'sag', 'pp']);
-  R.w = pick([0.3, 0.5, 0.7]); R.roll = pick(['max', 'avg']); R.exos = pick(['auto', 'auto', 'none', 'main']);
+  R.w = pick([0.3, 0.5, 0.7]); R.roll = pick(['max', 'avg', 'good', 'good']); R.exos = pick(['auto', 'auto', 'none', 'main']);
   R.minpa = pick([0, 10, 11, 12]); R.minpm = pick([0, 5, 6]); R.minpo = pick([-99, 0, 2]); R.minres = pick([0, 0, 10, 20, 30]);
   if (rnd() < 0.5) R.parcho = Object.fromEntries(C.CARACS.map(k => [k, pick([0, 37, 100])]));
   if (rnd() < 0.5) R.base = Object.fromEntries(C.CARACS.map(k => [k, Math.floor(rnd() * 300)]));
@@ -76,13 +76,13 @@ console.log(`Parité JS/Python : ${cases.length} cas (${nSp} avec les sorts de l
 // Chaque objet seul sur un stuff vide : les totaux bougent exactement de ses valeurs.
 let itemBad = 0;
 const R0 = Object.assign(baseReq(), { level: 200, exos: 'none' });
-for (const roll of ['max', 'avg']) {
+for (const roll of ['max', 'avg', 'good']) {
   R0.roll = roll;
   const empty = C.totals(DB, [], R0);
   for (const it of DB.items) {
     const t = C.totals(DB, [it], R0);
     const want = {};
-    for (const e of it.fx) want[e[0]] = (want[e[0]] || 0) + (roll === 'avg' ? Math.round((e[1] + e[2]) / 2) : e[2]);
+    for (const e of it.fx) want[e[0]] = (want[e[0]] || 0) + (roll === 'avg' ? Math.round((e[1] + e[2]) / 2) : roll === 'good' ? Math.round(e[1] + 0.8 * (e[2] - e[1]) + 1e-9) : e[2]);
     for (const k of new Set([...Object.keys(want), ...Object.keys(empty).filter(k => !k.startsWith('_'))])) {
       if ((t[k] || 0) - (empty[k] || 0) !== (want[k] || 0)) { if (itemBad++ < 5) console.log('Objet', it.n, k, (t[k] || 0) - (empty[k] || 0), 'attendu', want[k] || 0); }
     }
@@ -100,5 +100,5 @@ for (const it of DB.items.filter(i => C.FORGE.has(i.slot) && !i.cond).slice(0, 4
 }
 console.log(`Exos seuls : ${exoN} essais, ${exoBad} écart(s).`);
 itemBad += exoBad;
-console.log(`Objets seuls : ${DB.items.length} objets × 2 jets, ${itemBad} écart(s).`);
+console.log(`Objets seuls : ${DB.items.length} objets × 3 jets, ${itemBad} écart(s).`);
 process.exit(bad || itemBad ? 1 : 0);

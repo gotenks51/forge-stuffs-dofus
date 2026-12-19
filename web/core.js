@@ -67,7 +67,9 @@
     for (const k of CARACS) b[k] = parchoOf(R, k) + P[k];
     return cloner(stats)(b);
   }
-  const itemVal = (e, roll) => roll === 'avg' ? Math.round((e[1] + e[2]) / 2) : e[2];
+  // jets : 'max' parfaits, 'good' bons jets (80 % de la fourchette, réaliste), 'avg' moyens ; arrondi 0,5 vers le haut
+  const itemVal = (e, roll) => roll === 'avg' ? Math.round((e[1] + e[2]) / 2)
+    : roll === 'good' ? Math.floor((2 * e[1] + 8 * e[2]) / 10 + 0.5) : e[2];
 
   // ---------- exos (forgemagie exotique) ----------
   // Règles : seuls 1 PA, 1 PM et 1 PO exotiques comptent ; un exo par objet ; l'objet ne doit pas déjà

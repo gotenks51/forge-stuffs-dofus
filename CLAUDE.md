@@ -66,6 +66,11 @@ Vérifications déjà faites :
 - Les 20 classes ont les mêmes coûts de caractéristiques en 3.8 : paliers 1/2/3/4 points par stat
   aux seuils 0/100/200/300 ; Vitalité 1 pour 1 ; Sagesse 3 pour 1. 6 PA (7 dès le niveau 100), 3 PM.
 - PV = 50 + 5 × niveau + Vitalité.
+- Jets des objets (R.roll) : 'good' par défaut = bons jets réalistes, floor((2 × min + 8 × max)/10 + 0,5)
+  (80 % de la fourchette) ; 'max' parfaits ; 'avg' moyens. Pas d'overmax ni d'exo autre que PA/PM/PO :
+  l'utilisateur veut des stuffs réalistes (pas de « Gelano exo 600 vita »).
+- Données : version du jeu dans data/raw/version.json (3.8.4.9 au 19/12/2026, identique à api.dofusdu.de/dofus3/v1/meta/version).
+  Boucliers forgemageables (Façomage, exos PM vus en jeu). Plafond 6 PO non confirmé (devblog 2011 inaccessible).
 - Plafonds du personnage : 12 PA, 6 PM, 6 PO (au-delà, rien ne compte ; le détail affiche « Plafond du jeu »).
   Les conditions d'objets voient la valeur plafonnée.
 - Exos (annonce officielle « Nouvelles restrictions PA/PM/PO ») : seuls 1 PA, 1 PM et 1 PO exotiques comptent ;
