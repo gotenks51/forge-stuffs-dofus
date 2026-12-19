@@ -1,7 +1,15 @@
 ﻿# Dofus Stuff : lance le site en local, après l'avoir mis à jour depuis GitHub si besoin.
-# Installé dans %LOCALAPPDATA%\DofusStuff par « Installer sur le bureau.bat » ; ouvert par le raccourci du bureau.
+# Installé dans %LOCALAPPDATA%\DofusStuff par tools/app/installer.ps1 ; ouvert par le raccourci du bureau.
+trap {
+    Write-Host ''
+    Write-Host "Erreur : $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Ligne : $($_.InvocationInfo.ScriptLineNumber) - $($_.InvocationInfo.Line.Trim())"
+    Write-Host 'Envoie une capture de cette fenêtre.'
+    Read-Host 'Appuie sur Entrée pour fermer'
+    exit 1
+}
 $ErrorActionPreference = 'Stop'
-$Host.UI.RawUI.WindowTitle = 'Dofus Stuff (fermer cette fenêtre arrête le site)'
+try { $Host.UI.RawUI.WindowTitle = 'Dofus Stuff (fermer cette fenêtre arrête le site)' } catch {}
 $Repo = 'gotenks51/forge-stuffs-dofus'
 $Branch = 'main'
 $Port = 8000
@@ -9,17 +17,11 @@ $Url = "http://localhost:$Port"
 $Root = Join-Path $env:LOCALAPPDATA 'DofusStuff'
 $App = Join-Path $Root 'app'
 $VerFile = Join-Path $Root 'version.txt'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
 $ProgressPreference = 'SilentlyContinue'
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 try { Start-Transcript -Path (Join-Path $Root 'journal.txt') -Force | Out-Null } catch {}
-trap {
-    Write-Host ''
-    Write-Host "Erreur : $($_.Exception.Message)" -ForegroundColor Red
-    Write-Host "Le détail est dans $Root\journal.txt (envoie une capture de cette fenêtre)."
-    Read-Host 'Appuie sur Entrée pour fermer'
-    exit 1
-}
+Write-Host "PowerShell $($PSVersionTable.PSVersion) - mode $($ExecutionContext.SessionState.LanguageMode)"
 Write-Host 'Dofus Stuff démarre...' -ForegroundColor Cyan
 
 function Stop-WithMessage($msg) {

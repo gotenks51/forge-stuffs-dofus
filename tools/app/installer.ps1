@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $Root = Join-Path $env:LOCALAPPDATA 'DofusStuff'
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 # Fichiers du lanceur : depuis le dossier du script, ou téléchargés (installation par une ligne collée dans PowerShell).
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
 $ProgressPreference = 'SilentlyContinue'
 foreach ($f in 'DofusStuff.ps1', 'dofusstuff.ico') {
     $src = if ($PSScriptRoot) { Join-Path $PSScriptRoot $f } else { '' }
@@ -17,7 +17,7 @@ $desk = [Environment]::GetFolderPath('Desktop')
 $sh = New-Object -ComObject WScript.Shell
 $lnk = $sh.CreateShortcut((Join-Path $desk 'Dofus Stuff.lnk'))
 $lnk.TargetPath = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$lnk.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Root 'DofusStuff.ps1') + '"'
+$lnk.Arguments = '-NoExit -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Root 'DofusStuff.ps1') + '"'
 $lnk.WorkingDirectory = $Root
 $lnk.IconLocation = (Join-Path $Root 'dofusstuff.ico') + ',0'
 $lnk.Description = 'Optimiseur de stuffs Dofus'
