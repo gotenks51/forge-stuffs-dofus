@@ -94,7 +94,7 @@ function Find-Python {
         Sort-Object FullName -Descending | ForEach-Object FullName
     foreach ($p in $cands) {
         try {
-            & $p -c "import sys; assert sys.version_info >= (3, 9)" 2>$null
+            & $p -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)"
             if ($LASTEXITCODE -eq 0) { return $p }
         } catch {}
     }
@@ -115,7 +115,7 @@ if (-not $py) {
 }
 
 # 4. Bibliothèques (OR-Tools pour le calcul exact), une seule fois.
-& $py -c "import ortools" 2>$null
+& $py -c "import importlib.util as u, sys; sys.exit(0 if u.find_spec('ortools') else 1)"
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'Installation des bibliothèques du calcul exact (une seule fois)...'
     & $py -m pip install --disable-pip-version-check -r (Join-Path $App 'requirements.txt')
