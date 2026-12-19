@@ -1,0 +1,111 @@
+﻿# Dofus Stuff : lance le site en local, après l'avoir mis à jour depuis GitHub si besoin.
+# Installé dans %LOCALAPPDATA%\DofusStuff par « Installer sur le bureau.bat » ; ouvert par le raccourci du bureau.
+$ErrorActionPreference = 'Stop'
+$Host.UI.RawUI.WindowTitle = 'Dofus Stuff (fermer cette fenêtre arrête le site)'
+$Repo = 'gotenks51/forge-stuffs-dofus'
+$Branch = 'main'
+$Port = 8000
+$Url = "http://localhost:$Port"
+$Root = Join-Path $env:LOCALAPPDATA 'DofusStuff'
+$App = Join-Path $Root 'app'
+$VerFile = Join-Path $Root 'version.txt'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$ProgressPreference = 'SilentlyContinue'
+
+function Stop-WithMessage($msg) {
+    Write-Host ''
+    Write-Host $msg -ForegroundColor Yellow
+    Read-Host 'Appuie sur Entrée pour fermer'
+    exit 1
+}
+
+# 1. Déjà lancé ? On ouvre simplement le navigateur.
+$running = $false
+try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "$Url/api/health" | Out-Null; $running = $true } catch {}
+if ($running) {
+    try { Start-Process $Url } catch { Write-Host "Le site tourne déjà : ouvre $Url dans ton navigateur." }
+    exit 0
+}
+
+# 2. Mise à jour : on compare la dernière version publiée avec celle installée.
+New-Item -ItemType Directory -Force -Path $Root | Out-Null
+$have = if (Test-Path $VerFile) { (Get-Content $VerFile -Raw).Trim() } else { '' }
+$sha = $null
+try {
+    $sha = (Invoke-RestMethod -TimeoutSec 15 -Headers @{ 'User-Agent' = 'DofusStuff' } `
+        "https://api.github.com/repos/$Repo/commits/$Branch").sha
+} catch {
+    Write-Host 'Pas de connexion à GitHub : on garde la version déjà installée.'
+}
+if ($sha -and ($sha -ne $have -or -not (Test-Path (Join-Path $App 'server.py')))) {
+    Write-Host 'Téléchargement de la dernière version...'
+    $zip = Join-Path $Root 'maj.zip'
+    $tmp = Join-Path $Root 'maj'
+    try {
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -OutFile $zip `
+            "https://codeload.github.com/$Repo/zip/refs/heads/$Branch"
+        if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+        Expand-Archive -Path $zip -DestinationPath $tmp -Force
+        $new = Get-ChildItem $tmp -Directory | Select-Object -First 1
+        # garder les stuffs enregistrés sur le PC
+        $keep = Join-Path $App 'data\stuffs.json'
+        if (Test-Path $keep) { Copy-Item $keep (Join-Path $new.FullName 'data\stuffs.json') -Force }
+        if (Test-Path $App) { Remove-Item -Recurse -Force $App }
+        Move-Item $new.FullName $App
+        Set-Content -Path $VerFile -Value $sha -Encoding ASCII
+        Write-Host 'Site à jour.'
+    } catch {
+        Write-Host "La mise à jour a échoué ($($_.Exception.Message)) : on garde la version installée."
+    } finally {
+        if (Test-Path $zip) { Remove-Item -Force $zip }
+        if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+    }
+}
+if (-not (Test-Path (Join-Path $App 'server.py'))) {
+    Stop-WithMessage 'Le site n''est pas encore installé et GitHub ne répond pas. Vérifie la connexion Internet puis relance.'
+}
+
+# 3. Python (installé automatiquement la première fois si besoin).
+function Find-Python {
+    $cands = @()
+    foreach ($c in 'py', 'python') {
+        $cmd = Get-Command $c -ErrorAction SilentlyContinue
+        if ($cmd -and $cmd.Source -notlike '*WindowsApps*') { $cands += $cmd.Source }
+    }
+    $cands += Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | ForEach-Object FullName
+    foreach ($p in $cands) {
+        try {
+            & $p -c "import sys; assert sys.version_info >= (3, 9)" 2>$null
+            if ($LASTEXITCODE -eq 0) { return $p }
+        } catch {}
+    }
+    return $null
+}
+$py = Find-Python
+if (-not $py) {
+    Write-Host 'Installation de Python (une seule fois, quelques minutes)...'
+    $winget = Get-Command winget -ErrorAction SilentlyContinue
+    if ($winget) {
+        & winget install -e --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements
+        $py = Find-Python
+    }
+    if (-not $py) {
+        Start-Process 'https://www.python.org/downloads/'
+        Stop-WithMessage 'Installe Python depuis la page qui vient de s''ouvrir (coche « Add python.exe to PATH »), puis relance Dofus Stuff.'
+    }
+}
+
+# 4. Bibliothèques (OR-Tools pour le calcul exact), une seule fois.
+& $py -c "import ortools" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host 'Installation des bibliothèques du calcul exact (une seule fois)...'
+    & $py -m pip install --disable-pip-version-check -r (Join-Path $App 'requirements.txt')
+}
+
+# 5. Lancement : le navigateur s'ouvre tout seul. Fermer cette fenêtre arrête le site.
+Set-Location $App
+$env:PORT = "$Port"
+$env:PYTHONIOENCODING = 'utf-8'
+& $py server.py
+Stop-WithMessage 'Le site s''est arrêté.'

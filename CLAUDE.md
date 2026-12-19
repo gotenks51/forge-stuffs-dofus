@@ -18,6 +18,9 @@ le détail de chaque stat, une estimation des dégâts de chaque sort, les parch
 ```
 server.py            serveur local (Python, bibliothèque standard + OR-Tools) : sert web/ et POST /api/solve
 lancer.bat           double-clic sous Windows : installe si besoin et lance le serveur
+Installer sur le bureau.bat  crée le raccourci « Dofus Stuff » (tools/app/installer.ps1) ; le raccourci lance
+                     tools/app/DofusStuff.ps1 copié dans %LOCALAPPDATA%\DofusStuff : met à jour depuis la branche main
+                     (codeload.github.com), installe Python (winget) et OR-Tools si besoin, lance server.py
 solver/reqsolve.py   solveur EXACT (CP-SAT) d'une demande, toute classe/tout niveau ; formules = web/core.js
 web/index.html       le site (mobile d'abord, thème sombre inspiré de DofusBook) : 4 onglets en bas sur téléphone
                      (Demande, Stuff, Stats, Mes stuffs), tout visible sur PC. Inventaire : grille 5 colonnes,
@@ -207,6 +210,6 @@ Reste : exo Invocation, jets forgemagés éditables (overmax).
   des stuffs aléatoires).
 - Garder le site utilisable sur un iPhone (largeur 390 px) et sur PC. Tester les deux.
 - Garder les textes du site en français, sans jargon.
-- Ne pas casser `python server.py` ni `lancer.bat`.
+- Ne pas casser `python server.py`, `lancer.bat` ni le lanceur du bureau (tools/app/).
 - Fichiers en UTF-8 (Windows : toujours `encoding='utf-8'` en Python).
 - Icônes et données : propriété d'Ankama, projet de fan non commercial ; le dire dans le README.

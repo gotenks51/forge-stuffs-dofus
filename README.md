@@ -7,12 +7,24 @@ meilleure panoplie parmi les 3 815 équipements du jeu.
 - **Sur ton PC** : le site complet et le **calcul exact** (l'optimum garanti selon le modèle).
 - **Sur ton téléphone** : la version en ligne avec l'optimiseur rapide (environ 99 % de l'optimum).
 
-## Lancer sur Windows
+## Lancer sur Windows (appli sur le bureau, conseillé)
+
+1. Télécharge ce projet : bouton vert **Code** > **Download ZIP**, puis **Extraire tout**.
+2. Dans le dossier extrait, double-clique sur **`Installer sur le bureau.bat`** (une seule fois).
+   L'icône **Dofus Stuff** apparaît sur le bureau ; tu peux ensuite supprimer le ZIP et le dossier.
+3. Double-clique sur **Dofus Stuff** quand tu veux jouer avec : il télécharge tout seul la dernière
+   version du site (branche main), installe Python et OR-Tools la première fois si besoin,
+   puis ouvre le site sur http://localhost:8000
+4. Pour arrêter : ferme la fenêtre « Dofus Stuff » réduite dans la barre des tâches.
+
+Le lanceur et la version installée sont dans `%LOCALAPPDATA%\DofusStuff` ; les stuffs enregistrés sur le PC
+y sont gardés lors des mises à jour.
+
+## Lancer sans installer
 
 1. Installe Python 3.11 ou plus récent : https://www.python.org/downloads/
    À l'installation, coche bien **« Add python.exe to PATH »**.
-2. Télécharge ce projet : bouton vert **Code** > **Download ZIP**, puis décompresse-le.
-   Ou, avec Claude Code : `git clone https://github.com/gotenks51/forge-stuffs-dofus`
+2. Télécharge et décompresse le projet (ou `git clone https://github.com/gotenks51/forge-stuffs-dofus`).
 3. Double-clique sur **`lancer.bat`**. La première fois, il installe OR-Tools (le solveur),
    puis le site s'ouvre tout seul sur http://localhost:8000
 4. Pour arrêter : ferme la fenêtre noire (ou Ctrl+C).
