@@ -29,6 +29,7 @@ function randomReq() {
   R.minpa = pick([0, 10, 11, 12]); if (rnd() < 0.3) R.minpou = pick([0, 200, 400]); R.minpm = pick([0, 5, 6]); R.minpo = pick([-99, 0, 2]); R.minres = pick([0, 0, 10, 20, 30]);
   if (rnd() < 0.5) R.parcho = Object.fromEntries(C.CARACS.map(k => [k, pick([0, 37, 100])]));
   R.pts = pick(['best', 'best', 'elem']);
+  if (rnd() < 0.6) R.opp = { cls: pick([0, 5, 3, 8, 9, 12]), ret: pick([40, 100, 160]), tac: pick([0, 50, 120]), el: ELS.filter(() => rnd() < 0.3) };
   if (rnd() < 0.5) R.base = Object.fromEntries(C.CARACS.map(k => [k, Math.floor(rnd() * 300)]));
   if (rnd() < 0.4) R.mins = Object.fromEntries(C.MINS.filter(() => rnd() < 0.4).map(k => [k, k === 'ini' ? pick([1000, 3000, 6000]) : k === 'pv' ? pick([2000, 4000, 6000]) : pick([20, 60, 120])]));
   if (R.exos === 'main') { R.xpa = pick([0, 1]); R.xpm = pick([0, 1]); R.xpo = pick([0, 1]); }

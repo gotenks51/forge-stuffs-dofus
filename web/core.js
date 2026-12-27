@@ -4,6 +4,8 @@
   const M = {
     PARCHO: 100, BASE_PER_PA: 11.0, PA_PER_CAST: 3.5, SPELL_CRIT: 15, CRIT_BASE_BONUS: 0.2,
     PM_BONUS: 0.08, PM_CAP: 6, RES_CAP: 50, HIT_REF: 400, K_RPOU: 0.5, K_RCRI: 0.5, PVP_RES: 30,
+    // combat (voir fight) : 4 tours ; en PvM, attaqué 7 tours sur 10 ; en PvP, un quart des tours il faut sortir du tacle
+    FIGHT_T: 4, ATK_PVM: 0.7, LEAVE: 0.25, OPP_RET: 100, OPP_TAC: 50,
   };
   const EL = { Terre: ['for', 'doT'], Feu: ['int', 'doF'], Eau: ['cha', 'doE'], Air: ['agi', 'doA'] };
   const COND_STAT = { PA: 'pa', PM: 'pm', Force: 'for', Intelligence: 'int', Chance: 'cha', 'Agilité': 'agi', 'Vitalité': 'vit', Sagesse: 'sag' };
@@ -62,7 +64,7 @@
   function cloner(stats) {
     let f = CLONERS.get(stats);
     if (!f) {
-      const keys = [...new Set([...stats, 'pa', 'pm', 'po', ...CARACS, '_setbonus', '_sets', '_wid'])];
+      const keys = [...new Set([...stats, 'pa', 'pm', 'po', ...CARACS, '_setbonus', '_sets', '_wid', '_dfx'])];
       try { f = new Function('b', 'return {' + keys.map(k => `${JSON.stringify(k)}: b[${JSON.stringify(k)}] || 0`).join(',') + '};'); }
       catch (e) { f = b => { const o = {}; for (const k of keys) o[k] = b[k] || 0; return o; }; } // page qui interdit new Function
       CLONERS.set(stats, f);
@@ -168,6 +170,7 @@
     for (const it of items) {
       for (const [k, v] of itemLines(it, R)) t[k] = (t[k] || 0) + v;
       if (it.slot === 'weapon') { t._wid = it.id; weaponSpell(it); }
+      if (FXBIT[it.id]) t._dfx |= FXBIT[it.id];
     }
     const counts = {};
     for (const it of items) if (it.set != null && db.sets[it.set]) counts[it.set] = (counts[it.set] || 0) + 1;
@@ -185,6 +188,7 @@
     const t = cloner(db.stats)(p);
     for (const [k, v] of itemLines(it, R)) t[k] = (t[k] || 0) + v;
     if (it.slot === 'weapon') { t._wid = it.id; weaponSpell(it); }
+    if (FXBIT[it.id]) t._dfx |= FXBIT[it.id];
     if (it.set != null && db.sets[it.set]) {
       const st = it.set, c = p._sets[st] || 0, B = db.sets[st].b;
       const old = B[String(c)], nw = B[String(c + 1)];
@@ -255,7 +259,7 @@
   const ELDOM = { N: 'doN', T: 'doT', F: 'doF', E: 'doE', A: 'doA' };
   const EL_CODE = { Terre: 'T', Feu: 'F', Eau: 'E', Air: 'A' };
   let SPELLS = null, spellCache = {};
-  function setSpells(sp) { SPELLS = sp; spellCache = {}; }
+  function setSpells(sp) { SPELLS = sp; spellCache = {}; meleeCache = {}; }
   const gradeAt = (s, level) => { let g = null; for (const x of s.g) if (x.l <= level) g = x; return g; };
   // tous les sorts débloqués de la classe au niveau demandé
   function levelSpells(R) {
@@ -454,8 +458,104 @@
     return v;
   }
 
+  // ---- Combat : effets des Dofus, adversaire (retraits de PA/PM, tacle, éléments) ----
+  // Effets spéciaux des Dofus, estimés sur un combat de M.FIGHT_T tours (même table dans reqsolve.py, DOFUS_FX).
+  // a = probabilité d'être attaqué entre deux tours (PvP 1, PvM 0,7) ; c = part des tours au contact (sorts de la classe).
+  const DOFUS_FX = [
+    [694, 'Pourpre : +5 % de dommages finaux en moyenne (+1 % par attaque subie)'],
+    [737, 'Émeraude : bouclier de ton niveau par tour au contact d\'un ennemi'],
+    [739, 'Turquoise : +1 % de dommages finaux par coup critique (10 au plus)'],
+    [972, 'Cawotte : +25 Esquive PA ou PM quand on tente de t\'en retirer'],
+    [6980, 'Vulbis : +10 % de dommages si tu n\'as pas été attaqué, sinon +20 Tacle'],
+    [7112, 'Tacheté : +20 Dommages après ton premier coup du tour'],
+    [7114, 'Ébène : jusqu\'à +10 % en alternant mêlée et distance'],
+    [7115, 'Ivoire : une attaque sur 5 réduite de moitié (−10 % de dégâts subis)'],
+    [7754, 'Ocre : +1 PA si tu n\'as pas été attaqué, sinon +20 Fuite'],
+    [8698, 'Nébuleux : +5 % de dommages finaux en moyenne (+20 % un tour sur deux, −10 % l\'autre)'],
+    [17078, 'Dokoko : soin de 10 % de ta vie au 3e tour'],
+    [18043, 'Abyssal : +1 PA au contact d\'un ennemi, sinon +1 PM'],
+    [19398, 'Forgelave : bouclier de ton niveau quand on te pousse ou te déplace (environ un tour sur deux)'],
+    [19629, 'Argenté : soin de 20 % de ta vie une fois par combat'],
+    [20286, 'Argenté Scintillant : soin de 30 % de ta vie et +20 % de dommages un tour, une fois par combat'],
+    [20987, 'Cacao : bouclier de 35 % de ton niveau quand on t\'attaque à distance au contact'],
+    [23408, 'Dorigami : bouclier de ton niveau à chacun des 5 premiers tours'],
+    [26066, 'Cauchemar : +100 Puissance un tour après des dommages de poussée ; bouclier quand on te retire des PM'],
+    [29136, 'Sylvestre : +8 Puissance par PM utilisé (2 tours)'],
+    [34577, 'Source : +30 % de résistances sous la moitié de ta vie (2 tours)'],
+  ];
+  const FXBIT = {}, FXTXT = {};
+  DOFUS_FX.forEach(([id, txt], i) => { FXBIT[id] = 1 << i; FXTXT[id] = txt; });
+  const RESK = { Terre: ['rT', 'fT'], Feu: ['rF', 'fF'], Eau: ['rE', 'fE'], Air: ['rA', 'fA'], Neutre: ['rN', 'fN'] };
+  // part des tours au contact : sorts de la classe qui frappent à 2 cases ou moins
+  let meleeCache = {};
+  function classMelee(R) {
+    const L = classSpells(R);
+    if (!L) return 0.5;
+    const key = R.cls + '|' + R.level + '|' + R.elements.join('') + '|' + R.cells;
+    if (!(key in meleeCache)) meleeCache[key] = Math.floor(L.filter(sp => sp.g.po[1] <= 2).length / L.length * 100 + 0.5) / 100;
+    return meleeCache[key];
+  }
+  // adversaire (PvP) : classe, retrait (PA et PM), tacle, éléments qui te frappent ; sans classe : 1 PA et 1 PM tentés par tour
+  function oppOf(R) {
+    const o = R.opp || {};
+    return { cls: +o.cls || 0, ret: o.ret == null ? M.OPP_RET : +o.ret, tac: o.tac == null ? M.OPP_TAC : +o.tac, el: o.el || [] };
+  }
+  function removalAtt(R) {
+    if (R.mode !== 'pvp') return [0, 0];
+    const o = oppOf(R), rem = SPELLS && SPELLS.rem;
+    if (o.cls && rem && rem[String(o.cls)]) return rem[String(o.cls)];
+    return [1, 1];
+  }
+  // points perdus : chaque tentative réussit avec 50 % × retrait / esquive × part des points restants (entre 10 et 90 %)
+  function lostPts(att, ret, esq, max) {
+    if (att <= 0 || max <= 0) return 0;
+    let L = 0, a = att;
+    while (a > 1e-9) {
+      const q = Math.min(1, a);
+      const p = Math.min(0.9, Math.max(0.1, 0.5 * ret / Math.max(1, esq) * Math.max(0, max - L) / max));
+      L += q * p; a -= q;
+    }
+    return Math.min(L, max);
+  }
+  function fight(t, R) {
+    const pvp = R.mode === 'pvp', o = oppOf(R), lvl = R.level, T = M.FIGHT_T;
+    const a = pvp ? 1 : M.ATK_PVM, c = classMelee(R), d = t._dfx || 0, has = id => d & FXBIT[id];
+    const F = { dMul: 0, dDo: 0, dPui: 0, paB: 0, pmB: 0, hpFlat: 0, hpPct: 0, ehpMul: 1, esqPA: 0, esqPM: 0, fui: 0, tac: 0, src: false, contact: c };
+    const rem = removalAtt(R);
+    if (d) {
+      const casts = Math.max(1, t.pa / M.PA_PER_CAST), crit = Math.min(1, (M.SPELL_CRIT + t.cri) / 100);
+      if (has(694)) F.dMul += 0.05 * a;
+      if (has(737)) F.hpFlat += lvl * c * T;
+      if (has(739)) F.dMul += Math.min(10, crit * casts * 2) / 100;
+      if (has(972)) { if (rem[0] > 0 && rem[0] >= rem[1]) F.esqPA += 25; else if (rem[1] > 0) F.esqPM += 25; }
+      if (has(6980)) { F.dMul += 0.10 * (1 - a); F.tac += 20 * a; }
+      if (has(7112)) F.dDo += 20 * (1 - 1 / casts);
+      if (has(7114)) F.dMul += 0.10 * Math.min(c, 1 - c);
+      if (has(7115)) F.ehpMul /= 0.9;
+      if (has(7754)) { F.paB += 1 - a; F.fui += 20 * a; }
+      if (has(8698)) F.dMul += 0.05;
+      if (has(17078)) F.hpPct += 0.10;
+      if (has(18043)) { F.paB += c; F.pmB += 1 - c; }
+      if (has(19398)) F.hpFlat += lvl * 0.5 * T * (pvp ? 1 : 0.5);
+      if (has(19629)) F.hpPct += 0.20;
+      if (has(20286)) { F.hpPct += 0.30; F.dMul += 0.025; }
+      if (has(20987)) F.hpFlat += 0.35 * lvl * c * 0.5 * T;
+      if (has(23408)) F.hpFlat += lvl * Math.min(5, T);
+      if (has(26066)) { F.dPui += +R.cells > 0 ? 60 : 25; F.hpFlat += lvl * T * Math.min(1, rem[1] / 3); }
+      if (has(29136)) F.dPui += 8 * Math.min(t.pm, 3) * 2;
+      if (has(34577)) F.src = true;
+    }
+    F.lostPA = lostPts(rem[0], o.ret, gameStat(t, 'esqPA') + F.esqPA, t.pa + F.paB);
+    F.lostPM = lostPts(rem[1], o.ret, gameStat(t, 'esqPM') + F.esqPM, t.pm + F.pmB);
+    // tacle : part des PA et PM gardés en fuyant = (Fuite + 2) / (2 × (Tacle + 2)), plafonnée à 1
+    F.leave = pvp ? M.LEAVE * (1 - Math.min(1, Math.max(0, (gameStat(t, 'fui') + F.fui + 2) / (2 * (o.tac + 2))))) : 0;
+    return F;
+  }
+
   function score(t, R) {
     const els = R.elements.length ? R.elements : ['Terre'];
+    const F = fight(t, R), t0 = t;
+    if (F.dDo || F.dPui) t = Object.assign({}, t, { do: t.do + F.dDo, pui: t.pui + F.dPui });
     const c = Math.min(1, (M.SPELL_CRIT + t.cri) / 100);
     const rot = spellDpt(t, R); // [dégâts par tour, dont poussée] ou null
     let elem = 0, push;
@@ -467,15 +567,23 @@
     }
     // modèle générique : cases bloquées par tour ; avec les sorts, la poussée vient des sorts qui poussent
     if (rot === null) { elem = elem / els.length * elemK(R); push = (R.level / 2 + 32 + t.doPou) * (+R.cells) / 4; }
-    const pmf = 1 + M.PM_BONUS * (Math.min(t.pm, M.PM_CAP) - 5);
+    // PA et PM en combat : bonus des Dofus, retraits de l'adversaire, tacle
+    const paEff = Math.max(0, t.pa + F.paB - F.lostPA), pmEff = Math.max(0, t.pm + F.pmB - F.lostPM);
+    const kD = paEff / Math.max(1, t.pa) * (1 - F.leave) * (1 + F.dMul);
+    const pmf = 1 + M.PM_BONUS * (Math.min(pmEff * (1 - F.leave), M.PM_CAP) - 5);
     const hp = 50 + 5 * R.level + t.vit;
-    const r = RES.reduce((s, k) => s + Math.min(M.RES_CAP, t[k]), 0) / 500;
-    const f = FIX.reduce((s, k) => s + t[k], 0) / 5 / M.HIT_REF;
-    const ehp = hp / Math.max(0.05, 1 - r - f) + M.K_RPOU * t.rPou + M.K_RCRI * t.rCri;
+    // résistances : moyenne sur les éléments de l'adversaire (PvP), sinon les 5
+    const oel = R.mode === 'pvp' && oppOf(R).el.length ? oppOf(R).el : ['Terre', 'Feu', 'Eau', 'Air', 'Neutre'];
+    const r = oel.reduce((s, e) => s + Math.min(M.RES_CAP, t[RESK[e][0]]), 0) / (100 * oel.length);
+    const f = oel.reduce((s, e) => s + t[RESK[e][1]], 0) / oel.length / M.HIT_REF;
+    let mit = 1 / Math.max(0.05, 1 - r - f);
+    if (F.src) mit = 0.5 * mit + 0.5 / Math.max(0.05, 1 - Math.min(0.95, r + 0.3) - f);
+    const hpE = hp * (1 + F.hpPct) + F.hpFlat;
+    const ehp = hpE * mit * F.ehpMul + M.K_RPOU * t.rPou + M.K_RCRI * t.rCri;
     // dv : valeur des dégâts pour l'optimiseur (= la somme ; l'essai 2√(sorts × poussée) du mode hybride sacrifiait
     // trop d'élément : remplacé par un minimum de do pou, R.minpou)
-    const dmg = (elem + push) * pmf, dv = dmg;
-    return { dmg, dv, elem: elem * pmf, push: push * pmf, ehp, hp, res: r * 100 };
+    const dmg = (elem + push) * pmf * kD, dv = dmg;
+    return { dmg, dv, elem: elem * pmf * kD, push: push * pmf * kD, ehp, hp, res: r * 100, fight: F, paEff, pmEff };
   }
 
   // Stats « comme en jeu » : les caractéristiques en donnent une partie (Initiative = Force + Intelligence + Chance + Agilité ;
@@ -618,6 +726,7 @@
     for (let pass = 0; pass < 10; pass++) {
       let moved = false;
       for (const [k] of SLOTKEYS) {
+        if (ctx.only && !ctx.only.has(k)) continue; // emplacements gardés tels quels
         let bid = eq[k];
         const evK = ev.slot(eq, k, refs);
         for (const id of [null, ...P[k]]) {
@@ -629,7 +738,7 @@
         if (tick) await tick();
       }
       // mouvements de panoplie : poser 2 ou 3 pièces d'une même panoplie d'un coup
-      for (const mv of setMoves) {
+      for (const mv of ctx.only ? [] : setMoves) {
         const e2 = { ...eq };
         for (const [k, id] of mv) e2[k] = id;
         const o = ev(e2, refs).obj;
@@ -641,6 +750,7 @@
         const top = {};
         for (const [k] of SLOTKEYS) {
           const sc = [];
+          if (ctx.only && !ctx.only.has(k)) { top[k] = []; continue; }
           const evK = ev.slot(eq, k, refs);
           for (const id of P[k]) { if (id === eq[k]) continue; sc.push([evK(id).obj, id]); }
           sc.sort((a, b) => b[0] - a[0]); top[k] = sc.slice(0, ctx.pairK).map(x => x[1]);
@@ -657,6 +767,7 @@
         let bestE = null;
         for (let a = 0; a < SLOTKEYS.length; a++) for (let b = a + 1; b < SLOTKEYS.length; b++) {
           const ka = SLOTKEYS[a][0], kb = SLOTKEYS[b][0];
+          if (ctx.only && !(ctx.only.has(ka) && ctx.only.has(kb))) continue;
           for (const ia of top[ka]) for (const ib of top[kb]) {
             const e2 = { ...eq, [ka]: ia, [kb]: ib };
             const o = ev(e2, refs).obj;
@@ -783,6 +894,25 @@
     return { eq: res.eq, refs, ev: fin };
   }
 
+  // adapter seulement quelques emplacements (par ex. les 6 Dofus et trophées contre un adversaire), le reste gardé
+  async function adaptSlots(db, R, eq, keys, refs, opts = {}) {
+    const BY = opts.BY || Object.fromEntries(db.items.map(i => [i.id, i]));
+    const P = pool(db, R), only = new Set(keys);
+    const ctx = { BY, ev: makeEval(db, R, null, BY), P, setMoves: [], tick: opts.tick, pairK: 8, only };
+    let best = await localSearch(db, R, eq, refs, ctx);
+    if (capAuto(R)) {
+      const full = e => evalStuff(db, Object.values(e).filter(Boolean).map(id => BY[id]), R, refs, null, null, false);
+      const c = full(best.eq).cap;
+      if (c != null) {
+        const R2 = { ...R, _cap: c, _capFixed: true };
+        const r2 = await localSearch(db, R2, best.eq, refs, { ...ctx, ev: makeEval(db, R2, null, BY) });
+        if (full(r2.eq).obj > full(best.eq).obj + 1e-9) best = r2;
+      }
+      return { eq: best.eq, ev: full(best.eq) };
+    }
+    return { eq: best.eq, ev: makeEval(db, R, null, BY)(best.eq, refs) };
+  }
+
   // comparateur d'éléments : pour la même demande, meilleur stuff « dégâts » puis stuff équilibré dans chaque
   // élément (mêmes références pour tous : dégâts max tous éléments confondus, survie max). Recherche rapide.
   const ELEMENTS = ['Terre', 'Feu', 'Eau', 'Air'];
@@ -835,6 +965,6 @@
     return out;
   }
 
-  root.Core = { capList, DERIV, MINS, derivPart, gameStat, compareLevels, compareElements, ELEMENTS, weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, elemK, pushValue, itemLines, itemVal, fixedExo, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
+  root.Core = { adaptSlots, DOFUS_FX, FXTXT, fight, oppOf, removalAtt, classMelee, capList, DERIV, MINS, derivPart, gameStat, compareLevels, compareElements, ELEMENTS, weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, elemK, pushValue, itemLines, itemVal, fixedExo, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

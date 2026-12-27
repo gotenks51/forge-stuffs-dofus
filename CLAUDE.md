@@ -182,7 +182,29 @@ Vérifications déjà faites :
   affiché » prend aussi la vie. Stuff DofusBook avec sa forgemagie (overmax Vitalité) : 2 139 dégâts / 6 055 PV eff., 4 560 PV ;
   exact avec ses minimums (vie 4 560, ini 2 980, fuite 70, esquives 68/40), sans overmax : 2 189 / 6 157, 4 735 PV, 128 Dommages Terre,
   425 do pou, 200 Force puis Vitalité (~380 s) ; navigateur ~2 045 à 2 116 (11 PA). Effets spéciaux des Dofus (Émeraude, Pourpre,
-  Dokoko, Argenté…) : pas comptés, seulement leurs stats fixes.
+  Dokoko, Argenté…) : comptés depuis le 27/12/2026 (voir « Combat » ci-dessous).
+- Combat (fight en JS et Python, mêmes formules ; score l'applique) :
+  · Effets spéciaux des Dofus (DOFUS_FX : 20 Dofus, un bit par Dofus porté dans t._dfx / t['_dfx']), estimés sur
+    M.FIGHT_T = 4 tours, a = probabilité d'être attaqué entre deux tours (PvP 1, PvM 0,7), c = part des tours au contact
+    (classMelee : part des sorts de dégâts de la classe à portée ≤ 2). Ex. Émeraude : bouclier niveau × c par tour ;
+    Dorigami : niveau × 4 ; Argenté 20 % / Scintillant 30 % de la vie ; Dokoko 10 % ; Pourpre +5 % × a ; Abyssal +c PA,
+    +(1−c) PM ; Ocre +1−a PA, +20a Fuite ; Ivoire ×1/0,9 ; Source +30 % de rés sur la moitié de la vie ; texte de chaque
+    effet compté : FXTXT (fiche de l'objet, « Compté par le site »). Veilleurs, Domakuro, Dofoozbz : 0 (alliés, invocations).
+  · Adversaire PvP R.opp = {cls, ret, tac, el} (défauts : aucune classe, retrait 100, tacle 50, tous les éléments).
+    Retraits tentés par tour (spells.json « rem », [PA, PM] par classe) : tools/spells.py (removal_profile) prend les sorts
+    de retrait de la classe (actions 101, 84, 168, 1079 pour les PA ; 127, 77, 169, 1080 pour les PM ; blocages de 20 points
+    ou plus ignorés) et en lance pour 6 PA par tour (REM_BUDGET), meilleurs points par PA d'abord. Xélor 6 PA, Enutrof
+    4,7 PA / 5,9 PM, Iop 0 / 6 PM, Pandawa 0. Sans classe : 1 PA et 1 PM. Chaque point retiré avec la probabilité
+    0,5 × retrait / esquive × points restants / points de départ, entre 10 et 90 % (lostPts / lost_pts) ; esquive = valeur
+    du jeu (Sagesse ÷ 10 + objets) + Cawotte. Dégâts × PA en combat / PA ; PM en combat dans le facteur PM.
+    Tacle (devblog « tacle déterministe ») : part gardée = (Fuite + 2) / (2 × (Tacle + 2)) ; M.LEAVE = 25 % des tours à
+    fuir ; dégâts et PM × (1 − 0,25 × part perdue). Survie : rés % et fixes moyennées sur les éléments de l'adversaire.
+  · CP-SAT : GRAD inclut sag, esqPA, esqPM, fui ; survie sur les éléments de l'adversaire (x = S / DEN, DEN = 400 × n) ;
+    gain propre de chaque Dofus à effet au point de linéarisation ajouté à D et à E.
+  · « Adapter les Dofus à l'adversaire » (#adapt, Core.adaptSlots) : recherche locale sur d1–d6 seulement, le reste gardé.
+    Stuff DofusBook contre un Xélor : 3,8 PA perdus par tour ; Dofus adaptés : Insaisissable majeur, Source, Argenté.
+    Exact Iop 199 hybride contre un Xélor (rares exclus) : 1 836 dégâts / 6 347 PV eff., esquive PA 132, 2,1 PA perdus, ~220 s.
+  · Pas encore compté : tes propres retraits contre l'adversaire, ton tacle, ses dommages de poussée.
 - Les dégâts par tour des sorts sont mémorisés selon les seules stats utiles (DMG_KEYS) : JS et Python.
 
 Les 144 stuffs précalculés (presets.json) l'ont été avec le modèle générique.

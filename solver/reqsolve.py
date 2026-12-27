@@ -18,7 +18,13 @@ SETS = {int(k): v for k, v in DB['sets'].items()}
 _SP = os.path.join(ROOT, 'web', 'spells.json')
 SPELLS = json.load(open(_SP, encoding='utf-8')) if os.path.exists(_SP) else None
 M = dict(PARCHO=100, BASE_PER_PA=11.0, PA_PER_CAST=3.5, SPELL_CRIT=15, CRIT_BASE_BONUS=0.2,
-         PM_BONUS=0.08, PM_CAP=6, RES_CAP=50, HIT_REF=400, K_RPOU=0.5, K_RCRI=0.5, PVP_RES=30)
+         PM_BONUS=0.08, PM_CAP=6, RES_CAP=50, HIT_REF=400, K_RPOU=0.5, K_RCRI=0.5, PVP_RES=30,
+         FIGHT_T=4, ATK_PVM=0.7, LEAVE=0.25, OPP_RET=100, OPP_TAC=50)
+# effets spéciaux des Dofus (même table que DOFUS_FX dans core.js) : un bit par Dofus dans t['_dfx']
+DOFUS_FX = [694, 737, 739, 972, 6980, 7112, 7114, 7115, 7754, 8698, 17078, 18043, 19398, 19629, 20286, 20987, 23408,
+            26066, 29136, 34577]
+FXBIT = {i: 1 << k for k, i in enumerate(DOFUS_FX)}
+RESK = {'Terre': ('rT', 'fT'), 'Feu': ('rF', 'fF'), 'Eau': ('rE', 'fE'), 'Air': ('rA', 'fA'), 'Neutre': ('rN', 'fN')}
 EL = {'Terre': ('for', 'doT'), 'Feu': ('int', 'doF'), 'Eau': ('cha', 'doE'), 'Air': ('agi', 'doA')}
 COND = {'PA': 'pa', 'PM': 'pm', 'Force': 'for', 'Intelligence': 'int', 'Chance': 'cha', 'Agilité': 'agi',
         'Vitalité': 'vit', 'Sagesse': 'sag'}
@@ -248,11 +254,13 @@ def totals(ids, R, exo=NOEXO):
     t = base(R)
     its = [ITEMS[i] for i in ids]
     t['_wid'] = 0
+    t['_dfx'] = 0
     for it in its:
         for k, v in item_lines(it, R):
             t[k] = t.get(k, 0) + v
         if it['slot'] == 'weapon':
             t['_wid'] = it['id']
+        t['_dfx'] |= FXBIT.get(it['id'], 0)
     cnt = {}
     for it in its:
         if it['set'] in SETS:
@@ -501,7 +509,100 @@ def spell_dpt(t, R):
     return v
 
 
+_melee_cache = {}
+
+
+def class_melee(R):
+    L = class_spells(R)
+    if not L:
+        return 0.5
+    key = (R.get('cls', 8), R['level'], ''.join(R['elements']), R.get('cells'))
+    if key not in _melee_cache:
+        _melee_cache[key] = math.floor(sum(1 for sp in L if sp['g']['po'][1] <= 2) / len(L) * 100 + 0.5) / 100
+    return _melee_cache[key]
+
+
+def opp_of(R):
+    o = R.get('opp') or {}
+    return {'cls': int(o.get('cls') or 0), 'ret': M['OPP_RET'] if o.get('ret') is None else float(o['ret']),
+            'tac': M['OPP_TAC'] if o.get('tac') is None else float(o['tac']), 'el': o.get('el') or []}
+
+
+def removal_att(R):
+    if R.get('mode') != 'pvp':
+        return [0, 0]
+    o, rem = opp_of(R), (SPELLS or {}).get('rem') or {}
+    if o['cls'] and str(o['cls']) in rem:
+        return rem[str(o['cls'])]
+    return [1, 1]
+
+
+def lost_pts(att, ret, esq, mx):
+    if att <= 0 or mx <= 0:
+        return 0
+    L, a = 0.0, att
+    while a > 1e-9:
+        q = min(1, a)
+        p = min(0.9, max(0.1, 0.5 * ret / max(1, esq) * max(0, mx - L) / mx))
+        L += q * p
+        a -= q
+    return min(L, mx)
+
+
+def fight(t, R):
+    """Effets des Dofus et adversaire (même calcul que fight dans core.js)."""
+    pvp, o, lvl, T = R.get('mode') == 'pvp', opp_of(R), R['level'], M['FIGHT_T']
+    a = 1 if pvp else M['ATK_PVM']
+    c = class_melee(R)
+    d = t.get('_dfx', 0)
+    has = lambda i: d & FXBIT[i]
+    F = dict(dMul=0, dDo=0, dPui=0, paB=0, pmB=0, hpFlat=0, hpPct=0, ehpMul=1, esqPA=0, esqPM=0, fui=0, tac=0, src=False)
+    rem = removal_att(R)
+    if d:
+        casts = max(1, t['pa'] / M['PA_PER_CAST'])
+        crit = min(1, (M['SPELL_CRIT'] + t['cri']) / 100)
+        if has(694): F['dMul'] += 0.05 * a
+        if has(737): F['hpFlat'] += lvl * c * T
+        if has(739): F['dMul'] += min(10, crit * casts * 2) / 100
+        if has(972):
+            if rem[0] > 0 and rem[0] >= rem[1]: F['esqPA'] += 25
+            elif rem[1] > 0: F['esqPM'] += 25
+        if has(6980):
+            F['dMul'] += 0.10 * (1 - a)
+            F['tac'] += 20 * a
+        if has(7112): F['dDo'] += 20 * (1 - 1 / casts)
+        if has(7114): F['dMul'] += 0.10 * min(c, 1 - c)
+        if has(7115): F['ehpMul'] /= 0.9
+        if has(7754):
+            F['paB'] += 1 - a
+            F['fui'] += 20 * a
+        if has(8698): F['dMul'] += 0.05
+        if has(17078): F['hpPct'] += 0.10
+        if has(18043):
+            F['paB'] += c
+            F['pmB'] += 1 - c
+        if has(19398): F['hpFlat'] += lvl * 0.5 * T * (1 if pvp else 0.5)
+        if has(19629): F['hpPct'] += 0.20
+        if has(20286):
+            F['hpPct'] += 0.30
+            F['dMul'] += 0.025
+        if has(20987): F['hpFlat'] += 0.35 * lvl * c * 0.5 * T
+        if has(23408): F['hpFlat'] += lvl * min(5, T)
+        if has(26066):
+            F['dPui'] += 60 if (R.get('cells') or 0) > 0 else 25
+            F['hpFlat'] += lvl * T * min(1, rem[1] / 3)
+        if has(29136): F['dPui'] += 8 * min(t['pm'], 3) * 2
+        if has(34577): F['src'] = True
+    F['lostPA'] = lost_pts(rem[0], o['ret'], game_stat(t, 'esqPA') + F['esqPA'], t['pa'] + F['paB'])
+    F['lostPM'] = lost_pts(rem[1], o['ret'], game_stat(t, 'esqPM') + F['esqPM'], t['pm'] + F['pmB'])
+    F['leave'] = M['LEAVE'] * (1 - min(1, max(0, (game_stat(t, 'fui') + F['fui'] + 2) / (2 * (o['tac'] + 2))))) if pvp else 0
+    return F
+
+
 def score(t, R):
+    F = fight(t, R)
+    if F['dDo'] or F['dPui']:
+        t = dict(t, do=t['do'] + F['dDo'], pui=t['pui'] + F['dPui'])
     c = min(1, (M['SPELL_CRIT'] + t['cri']) / 100)
     rot = spell_dpt(t, R)   # (dégâts par tour, dont poussée) ou None
     elem = 0
@@ -515,14 +616,27 @@ def score(t, R):
         # modèle générique : cases bloquées par tour ; avec les sorts, la poussée vient des sorts qui poussent
         elem = elem / len(els(R)) * elem_k(R)
         push = (R['level'] / 2 + 32 + t['doPou']) * R['cells'] / 4
-    pmf = 1 + M['PM_BONUS'] * (min(t['pm'], M['PM_CAP']) - 5)
+    pa_eff = max(0, t['pa'] + F['paB'] - F['lostPA'])
+    pm_eff = max(0, t['pm'] + F['pmB'] - F['lostPM'])
+    kD = pa_eff / max(1, t['pa']) * (1 - F['leave']) * (1 + F['dMul'])
+    pmf = 1 + M['PM_BONUS'] * (min(pm_eff * (1 - F['leave']), M['PM_CAP']) - 5)
     hp = 50 + 5 * R['level'] + t['vit']
-    r = sum(min(M['RES_CAP'], t[k]) for k in RES) / 500
-    f = sum(t[k] for k in FIX) / 5 / M['HIT_REF']
-    ehp = hp / max(0.05, 1 - r - f) + M['K_RPOU'] * t['rPou'] + M['K_RCRI'] * t['rCri']
+    oel = opp_elems(R)
+    r = sum(min(M['RES_CAP'], t[RESK[e][0]]) for e in oel) / (100 * len(oel))
+    f = sum(t[RESK[e][1]] for e in oel) / len(oel) / M['HIT_REF']
+    mit = 1 / max(0.05, 1 - r - f)
+    if F['src']:
+        mit = 0.5 * mit + 0.5 / max(0.05, 1 - min(0.95, r + 0.3) - f)
+    hp_e = hp * (1 + F['hpPct']) + F['hpFlat']
+    ehp = hp_e * mit * F['ehpMul'] + M['K_RPOU'] * t['rPou'] + M['K_RCRI'] * t['rCri']
     # dv : valeur des dégâts pour l'optimiseur (= la somme, comme en JS ; minimum de do pou : R['minpou'])
-    dmg = dv = (elem + push) * pmf
-    return dict(dmg=dmg, dv=dv, elem=elem * pmf, push=push * pmf, ehp=ehp, hp=hp, res=r * 100)
+    dmg = dv = (elem + push) * pmf * kD
+    return dict(dmg=dmg, dv=dv, elem=elem * pmf * kD, push=push * pmf * kD, ehp=ehp, hp=hp, res=r * 100)
+
+
+def opp_elems(R):
+    o = opp_of(R)
+    return o['el'] if R.get('mode') == 'pvp' and o['el'] else ['Terre', 'Feu', 'Eau', 'Air', 'Neutre']
 
 
 def objective(ids, R, goal, refs, fast=False):
@@ -777,27 +891,43 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
                 gain = score(dict(t0, _wid=it['id']), R)['dv'] - d0
                 if gain > 0:
                     D = D + int(round(1000 * gain)) * x[it['id']]
+    # effets spéciaux des Dofus : gain propre de chaque Dofus au point de linéarisation (dégâts et survie)
+    fx_gain = {}
+    for it in P:
+        b_ = FXBIT.get(it['id'])
+        if b_:
+            ta, tb = dict(t0, _dfx=t0.get('_dfx', 0) | b_), dict(t0, _dfx=t0.get('_dfx', 0) & ~b_)
+            sa, sb_ = score(ta, R), score(tb, R)
+            fx_gain[it['id']] = (sa['dv'] - sb_['dv'], sa['ehp'] - sb_['ehp'])
+            if goal != 'ehp' and fx_gain[it['id']][0] > 0:
+                D = D + int(round(1000 * fx_gain[it['id']][0])) * x[it['id']]
     # survie = PV / (1 - x) + 0,5 rés poussée + 0,5 rés crit, avec x = S / 2000,
     # S = 4 × somme des rés % (plafonnées à 50) + somme des rés fixes
-    caps = []
+    caps = {}
     for r in RES:
         v = m.NewIntVar(-300, M['RES_CAP'], '')
         m.Add(v <= T[r])
-        caps.append(v)
+        caps[r] = v
     if R['mode'] == 'pvp' and R.get('minres', 0) > 0:
-        m.Add(sum(caps) >= int(math.ceil(5 * R['minres'] - 1e-9)))
-    S = 4 * sum(caps) + sum(T[f] for f in FIX)
-    m.Add(S <= 1900)                                   # 1 - x >= 0,05 (même borne que le score)
+        m.Add(sum(caps.values()) >= int(math.ceil(5 * R['minres'] - 1e-9)))
+    # survie sur les éléments de l'adversaire : x = S / DEN, DEN = 400 × nombre d'éléments
+    oel = opp_elems(R)
+    DEN = 400 * len(oel)
+    S = 4 * sum(caps[RESK[e][0]] for e in oel) + sum(T[RESK[e][1]] for e in oel)
+    m.Add(20 * S <= 19 * DEN)                          # 1 - x >= 0,05 (même borne que le score)
     hpv = T['vit']                                     # PV = constante + vitalité
     if goal == 'ehp' and lam is not None:
         # Dinkelbach : max PV - lam (1 - x), exact pour le rapport ; résistances poussée/crit au point courant
-        E = 2000 * hpv + int(round(lam)) * S + int(round(1000 * (1 - rf))) * (T['rPou'] + T['rCri'])
+        E = DEN * hpv + int(round(lam)) * S + int(round(DEN / 2 * (1 - rf))) * (T['rPou'] + T['rCri'])
     else:
         # tangente de la survie autour du point (hp0, rf)
         g = 1 / (1 - rf)
-        k_s = hp0 * g * g / 2000
+        k_s = hp0 * g * g / DEN
         E = int(round(1000 * g)) * hpv + int(round(1000 * k_s)) * S \
             + int(round(1000 * M['K_RPOU'])) * T['rPou'] + int(round(1000 * M['K_RCRI'])) * T['rCri']
+    for i, (_, ge) in fx_gain.items():
+        if ge > 0:
+            E = E + int(round((DEN * (1 - rf) if goal == 'ehp' and lam is not None else 1000) * ge)) * x[i]
     d, e = refs
     if goal == 'dmg':
         m.Maximize(D)
@@ -821,7 +951,8 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
 
 
 GRAD = {'for': 20, 'int': 20, 'cha': 20, 'agi': 20, 'pui': 20, 'do': 5, 'doT': 5, 'doF': 5, 'doE': 5, 'doA': 5,
-        'doN': 5, 'doCri': 5, 'cri': 5, 'doPou': 5, 'dSort': 5, 'dMel': 5, 'dDist': 5, 'dArm': 5, 'pa': 1, 'pm': 1}
+        'doN': 5, 'doCri': 5, 'cri': 5, 'doPou': 5, 'dSort': 5, 'dMel': 5, 'dDist': 5, 'dArm': 5, 'pa': 1, 'pm': 1,
+        'sag': 20, 'esqPA': 5, 'esqPM': 5, 'fui': 5}   # esquives et fuite : retraits et tacle de l'adversaire
 
 
 def grad_dmg(t0, R):
@@ -848,8 +979,9 @@ def start_point(R):
 
 def lin_point(ids, R):
     t = objective(ids, R, R['goal'], (3000, 7000))[2]
-    r = sum(min(50, t[k]) for k in RES) / 500
-    f = sum(t[k] for k in FIX) / 5 / M['HIT_REF']
+    oel = opp_elems(R)
+    r = sum(min(50, t[RESK[e][0]]) for e in oel) / (100 * len(oel))
+    f = sum(t[RESK[e][1]] for e in oel) / len(oel) / M['HIT_REF']
     return (t, 50 + 5 * R['level'] + t['vit'], min(0.95, max(0, r + f)))
 
 
@@ -886,8 +1018,7 @@ def polish(ids, R, goal, refs, passes=8):
 def ratio_point(ids, R):
     """Rapport PV / (1 - x) du stuff (survie sans les rés poussée/crit) et point de linéarisation."""
     lin = lin_point(ids, R)
-    t, hp, _ = lin
-    x = (4 * sum(min(M['RES_CAP'], t[k]) for k in RES) + sum(t[k] for k in FIX)) / 2000
+    t, hp, x = lin
     return hp / max(0.05, 1 - x), lin
 
 

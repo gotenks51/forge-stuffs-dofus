@@ -22,11 +22,11 @@ let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.6, minpa: 11, minpm: 6, minpo: -6, minpou: 320, mins: {}, pts: 'best', v: 2, minres: 20, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.6, minpa: 11, minpm: 6, minpo: -6, minpou: 320, mins: {}, pts: 'best', opp: { cls: 0, ret: 100, tac: 50, el: [] }, v: 2, minres: 20, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
 // do pou minimum par défaut d'un stuff hybride : ≈ 2,1 par niveau (420 au niveau 199, comme les stuffs hybrides joués)
 const autoPou = lv => Math.round(lv * 2.1 / 10) * 10;
-const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, +R.cells ? R.minpou || 0 : 0, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0, R.ov || {}, !!R.mine, R.mins || {}, R.pts || 'elem']);
+const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, +R.cells ? R.minpou || 0 : 0, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0, R.ov || {}, !!R.mine, R.mins || {}, R.pts || 'elem', R.mode === 'pvp' ? R.opp || null : null]);
 const refs = () => refsBySig[sig(S.req)];
 
 let ROWS = 46, IMGV = ''; // IMGV : version des planches d'icônes (une ancienne planche gardée par le navigateur décalerait tout)
@@ -85,6 +85,14 @@ function renderReq() {
   $('rare').checked = R.rare;
   $('mine').checked = !!R.mine;
   $('minresw').hidden = R.mode !== 'pvp';
+  const O = R.opp || (R.opp = { cls: 0, ret: 100, tac: 50, el: [] });
+  $('oppw').hidden = R.mode !== 'pvp';
+  $('oppcls').innerHTML = `<option value="0">Aucune en particulier</option>` + DB.classes.map(c => `<option value="${c.id}"${+O.cls === c.id ? ' selected' : ''}>${esc(c.n)}</option>`).join('');
+  $('oppret').value = O.ret ?? 100; $('opptac').value = O.tac ?? 50;
+  $('oppel').innerHTML = ['Terre', 'Feu', 'Eau', 'Air', 'Neutre'].map(e => `<button class="chip" data-oppel="${e}" aria-pressed="${(O.el || []).includes(e)}">${e}</button>`).join('');
+  const rm = C.removalAtt(R);
+  $('opphint').textContent = (+O.cls ? `Un ${CLS[O.cls] || 'adversaire'} tente de retirer environ ${fmt(rm[0])} PA et ${fmt(rm[1])} PM par tour (d'après ses sorts de retrait, avec la moitié de ses PA). ` : 'Sans classe choisie : 1 PA et 1 PM tentés par tour. ')
+    + 'Le site compte ce que tu perds selon ton esquive, la fuite contre son tacle, et tes résistances dans ses éléments.';
   $('wbox').hidden = R.goal !== 'bal';
   $('wchips').innerHTML = [[0.7, 'Dégâts d\'abord'], [0.6, 'Plutôt dégâts'], [0.5, 'Moitié-moitié'], [0.3, 'Survie d\'abord']].map(([v, n]) => `<button class="chip" data-w="${v}" aria-pressed="${+R.w === v}">${n}</button>`).join('');
   $('whint').textContent = +R.w <= 0.5 ? 'Attention : en PvP, ce réglage donne souvent des stuffs très résistants (40 % et plus) mais avec deux fois moins de dégâts.' : '';
@@ -243,6 +251,7 @@ function render() {
   const pe = sc.dmg ? sc.elem / sc.dmg * 100 : 0;
   $('split').innerHTML = `<div style="font-size:13px;color:var(--mute)">Dégâts estimés${R.mode === 'pvp' ? ` contre un adversaire à ${C.M.PVP_RES} % de rés.` : ''} : ${C.classSpells(R) ? 'sorts' : 'élément (modèle générique)'} ${fmt(sc.elem)} · poussée ${fmt(sc.push)}${ev.known ? '' : ' · lance une optimisation pour obtenir le score'}</div>
     <div class="bar"><i style="width:${pe}%;background:var(--acc)"></i><i style="width:${100 - pe}%;background:var(--gold)"></i></div>`;
+  $('fightinfo').innerHTML = fightHtml(ev);
   for (const [id, pairs] of Object.entries(BOXES)) $(id).innerHTML = statList(pairs, ev);
   renderCar(ev);
   renderSpells(ev);
@@ -367,6 +376,21 @@ function fxHtml(it) {
 // ---------- fiche objet (survol sur PC, dans le sélecteur sur téléphone) ----------
 const EL_NAME = { N: 'Neutre', T: 'Terre', F: 'Feu', E: 'Eau', A: 'Air' };
 let LAST_EV = null;
+// ce que le combat change : retraits de l'adversaire, tacle, effets des Dofus comptés
+function fightHtml(ev) {
+  const R = S.req, F = ev.sc.fight, O = R.opp || {};
+  if (!F) return '';
+  const out = [];
+  if (R.mode === 'pvp') {
+    const who = +O.cls ? `un ${CLS[O.cls]}` : 'un adversaire quelconque';
+    out.push(`Contre ${who} : tu perds en moyenne <b>${fmt1(F.lostPA)} PA</b> et <b>${fmt1(F.lostPM)} PM</b> par tour (ton esquive PA ${fmt(C.gameStat(ev.t, 'esqPA') + F.esqPA)}, PM ${fmt(C.gameStat(ev.t, 'esqPM') + F.esqPM)}, contre son retrait ${fmt(O.ret ?? 100)}). PA en combat ≈ <b>${fmt1(ev.sc.paEff)}</b>, PM ≈ <b>${fmt1(ev.sc.pmEff)}</b>.`);
+    if (F.leave > 0.001) out.push(`Tacle : quand tu dois t'éloigner de lui, ta fuite (${fmt(C.gameStat(ev.t, 'fui') + F.fui)}) contre son tacle (${fmt(O.tac ?? 50)}) te coûte environ ${Math.round(F.leave * 100)} % de tes PA et PM sur l'ensemble du combat.`);
+  }
+  const fx = ev.its.filter(it => C.FXTXT[it.id]).map(it => C.FXTXT[it.id]);
+  if (fx.length) out.push('Effets des Dofus comptés : ' + fx.map(esc).join(' ; ') + '.');
+  return out.map(x => `<p style="margin:4px 0">${x}</p>`).join('');
+}
+const fmt1 = x => (Math.round(x * 10) / 10).toLocaleString('fr-FR');
 function itemCard(it, ev, bare = false, edit = false) {
   const R = S.req, t = ev.t, worn = Object.values(S.eq).includes(it.id);
   const ov = (R.ov && R.ov[it.id]) || {}, lines = C.itemLines(it, R);
@@ -376,6 +400,7 @@ function itemCard(it, ev, bare = false, edit = false) {
     return `<li class="${v < 0 ? 'neg' : ''} ${mine ? 'mine' : ''}">${si(k)}<span>${fmt(v)} ${esc(LABEL[k] || k)}</span>${!e ? '<em>forgemagie</em>' : mine ? `<em>ton jet (${fmt(e[1])} à ${fmt(e[2])})</em>` : span ? `<em title="Le calcul prend le ${rollName}">${fmt(e[1])} à ${fmt(e[2])}</em>` : ''}</li>`;
   }).join('');
   const other = (it.other || []).map(x => `<li class="oth">${esc(x)}</li>`).join('')
+    + (C.FXTXT[it.id] ? `<li class="oth"><b>Compté par le site :</b> ${esc(C.FXTXT[it.id])}</li>` : '')
     + exoOf(it, ev).map(k => `<li class="exo">${si(k)}<span>1 ${esc(LABEL[k] || k)}</span><em>exo (forgemagie)</em></li>`).join('');
   let weapon = '';
   if (it.w) {
@@ -520,6 +545,27 @@ async function runOpt(fromCurrent) {
   busy = false;
   for (const b of ['opt', 'improve', 'ask']) $(b).disabled = false;
   renderReq(); render(); setTab('stuff');
+}
+
+// seulement les Dofus et trophées, pour l'adversaire choisi (le reste du stuff ne bouge pas)
+async function adaptDofus() {
+  if (busy) return; busy = true;
+  for (const b of ['opt', 'improve', 'ask', 'adapt']) $(b).disabled = true;
+  push();
+  const before = evaluate(S.eq);
+  try {
+    setStatus('Adaptation des Dofus et trophées…');
+    const res = await C.adaptSlots(DB, S.req, S.eq, ['d1', 'd2', 'd3', 'd4', 'd5', 'd6'], refs(), { BY, tick });
+    const old = new Set(['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map(k => S.eq[k]).filter(Boolean));
+    const nw = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map(k => res.eq[k]).filter(Boolean);
+    S.eq = res.eq;
+    const added = nw.filter(id => !old.has(id)).map(id => BY[id].n), removed = [...old].filter(id => !nw.includes(id)).map(id => BY[id].n);
+    const ev = evaluate(S.eq), O = S.req.opp || {};
+    setStatus(added.length ? `Contre ${+O.cls ? 'un ' + CLS[O.cls] : 'cet adversaire'} : ${added.join(', ')} à la place de ${removed.join(', ') || 'rien'} (score ${before.obj.toFixed(3)} → ${ev.obj.toFixed(3)}).` : 'Tes Dofus et trophées sont déjà les meilleurs contre cet adversaire.');
+  } catch (e) { setStatus("L'adaptation a échoué : " + e.message); }
+  busy = false;
+  for (const b of ['opt', 'improve', 'ask', 'adapt']) $(b).disabled = false;
+  render();
 }
 
 // ---------- conseils : quel élément, quel niveau ----------
@@ -718,6 +764,7 @@ function bind() {
       renderReq(); render(); setStatus(d.mins === 'none' ? 'Minimums effacés.' : 'Vie, initiative, fuite et esquives de ce stuff fixées comme minimums : relance une optimisation pour trouver mieux avec au moins autant.');
     }
     else if (d.w) { R.w = +d.w; renderReq(); render(); setStatus('Priorité changée : relance une optimisation.'); }
+    else if (d.oppel) { const O = R.opp; O.el = O.el || []; const i = O.el.indexOf(d.oppel); if (i >= 0) O.el.splice(i, 1); else O.el.push(d.oppel); renderReq(); render(); }
     else if (d.minres != null) { R.minres = +d.minres; renderReq(); render(); setStatus('Résistances minimales changées : relance une optimisation.'); }
     else if (d.el) { const i = R.elements.indexOf(d.el); if (i >= 0 && R.elements.length > 1) R.elements.splice(i, 1); else if (i < 0) R.elements.push(d.el); renderReq(); render(); }
     else if (d.push != null) {
@@ -757,6 +804,9 @@ function bind() {
   $('lvlr').onchange = () => setLevel(+$('lvlr').value);
   for (const k of ['minpa', 'minpm', 'minpo', 'minpou']) $(k).onchange = () => { S.req[k] = +$(k).value; render(); };
   $('w').onchange = () => { S.req.w = +$('w').value; render(); };
+  $('oppcls').onchange = () => { S.req.opp = { ...S.req.opp, cls: +$('oppcls').value }; renderReq(); render(); setStatus('Adversaire changé : « Adapter les Dofus à l\'adversaire » ou relance une optimisation.'); };
+  for (const [id, k] of [['oppret', 'ret'], ['opptac', 'tac']]) $(id).onchange = () => { S.req.opp = { ...S.req.opp, [k]: Math.max(0, +$(id).value || 0) }; render(); };
+  $('adapt').onclick = adaptDofus;
   $('roll').onchange = () => { S.req.roll = $('roll').value; render(); };
   $('rare').onchange = () => { S.req.rare = $('rare').checked; render(); };
   $('mine').onchange = () => { S.req.mine = $('mine').checked; render(); setStatus(S.req.mine ? "L'optimiseur ne prendra que tes exemplaires, là où tu en as entré." : 'Tous les objets sont de nouveau possibles.'); };

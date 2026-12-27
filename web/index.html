@@ -318,6 +318,15 @@ details p,details li{color:var(--mute)}
   <div><span class="lab">Objectif</span><div class="chips" id="goals" role="group" aria-label="Objectif"></div></div>
   <div id="wbox"><span class="lab">Équilibre dégâts / survie</span><div class="chips" id="wchips" role="group" aria-label="Équilibre dégâts et survie"></div>
     <p class="hint" id="whint" style="margin:6px 0 0"></p></div>
+  <div id="oppw"><span class="lab">Adversaire (PvP)</span>
+    <select id="oppcls" aria-label="Classe de l'adversaire" style="width:100%"></select>
+    <div class="adv">
+      <label>Son retrait PA et PM<input id="oppret" type="number" inputmode="numeric" min="0" max="400" step="10"></label>
+      <label>Son tacle<input id="opptac" type="number" inputmode="numeric" min="0" max="400" step="10"></label>
+    </div>
+    <span class="lab" style="margin-top:8px">Éléments avec lesquels il frappe (aucun choisi = tous)</span>
+    <div class="chips" id="oppel" role="group" aria-label="Éléments de l'adversaire"></div>
+    <p class="hint" id="opphint" style="margin:6px 0 0"></p></div>
   <div id="minresw"><span class="lab">Résistances minimales en PvP (moyenne des 5 éléments, plafond 50 %)</span><div class="chips" id="minres" role="group" aria-label="Résistances minimales"></div></div>
   <details class="minsb">
     <summary>Stats minimales (vie, initiative, fuite, esquives…) : <span id="minsum"></span></summary>
@@ -355,6 +364,7 @@ details p,details li{color:var(--mute)}
   <div class="exonote" id="exonote" hidden></div>
   <div class="acts">
     <button class="main" id="improve">Améliorer ce stuff</button>
+    <button id="adapt" title="Garde l'équipement, change seulement les 6 Dofus et trophées">Adapter les Dofus à l'adversaire</button>
     <button id="undo" disabled>Annuler</button>
     <button id="clear">Vider</button>
     <button id="save">Enregistrer</button>
@@ -367,6 +377,7 @@ details p,details li{color:var(--mute)}
   <div class="box">
     <div class="big" id="big"></div>
     <div id="split"></div>
+    <div id="fightinfo" class="hint" style="margin-top:8px"></div>
     <ul class="errs" id="errs"></ul>
   </div>
   <div class="box" id="spells"></div>

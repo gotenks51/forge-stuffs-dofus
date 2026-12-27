@@ -10,6 +10,7 @@ Sortie web/spells.json :
   niveau = {"l": niveau du personnage requis, "pa", "po": [min, max], "lt": lancers par tour (0 = illimité),
             "lc": lancers par cible (0 = illimité), "cd": relance en tours, "ic0": relance initiale,
             "cc": % critique de base, "d": [lignes], "c": [lignes en critique], "pou": cases de poussée}
+  "rem": {"<id classe>": [PA, PM]} : points de PA et de PM qu'un adversaire de cette classe tente de retirer par tour
   ligne = [élément, min, max, poids, vol]  élément N/T/F/E/A ou B (meilleur élément) ;
           poids = probabilité de l'effet (1 sauf effets aléatoires) ; vol = 1 pour un vol de vie
 """
@@ -22,6 +23,50 @@ ARCHIVES = ['items_images_64.tar.gz', 'spell_images_48.tar.gz', 'class_head_imag
 DMG = {100: ('N', 0), 97: ('T', 0), 99: ('F', 0), 96: ('E', 0), 98: ('A', 0),
        95: ('N', 1), 92: ('T', 1), 94: ('F', 1), 91: ('E', 1), 93: ('A', 1), 2822: ('B', 0)}
 PUSH = 5
+# retraits de PA/PM sur un ennemi (actionId -> PA ou PM) ; vols compris. Les blocages (Duel, Retraite Anticipée…,
+# 20 points ou plus) ne sont pas des retraits esquivables : ignorés.
+REMOVE = {101: 'pa', 84: 'pa', 168: 'pa', 1079: 'pa', 127: 'pm', 77: 'pm', 169: 'pm', 1080: 'pm'}
+REM_BUDGET = 6   # PA qu'un adversaire consacre au retrait par tour (la moitié de ses PA ; le reste sert à frapper)
+
+
+def removal(effects):
+    out = {'pa': 0.0, 'pm': 0.0}
+    for e in effects:
+        if e.get('triggers', 'I') != 'I' or e['actionId'] not in REMOVE or not hits_enemy(e.get('targetMask')):
+            continue
+        lo, hi = e['diceNum'], e['diceSide'] or e['diceNum']
+        w = e['random'] / 100 if e.get('random') else 1
+        out[REMOVE[e['actionId']]] += (lo + max(lo, hi)) / 2 * w
+    return out
+
+
+def removal_profile(spell_rows):
+    """Points de PA / PM qu'un adversaire de la classe tente de retirer par tour, avec REM_BUDGET PA :
+    meilleurs sorts de retrait (points par PA), lancers par tour et relance comptés, une variante par paire."""
+    res = []
+    for k in ('pa', 'pm'):
+        opts = []
+        for r in spell_rows:
+            v = r['rem'][k]
+            if v <= 0 or v >= 20 or r['pa'] <= 0:
+                continue
+            per_turn = min(r['lt'] or 99, r['lc'] or 99)
+            if r['cd']:
+                per_turn = min(per_turn, 1) / r['cd']
+            opts.append((v / r['pa'], v, r['pa'], per_turn, r['pair']))
+        opts.sort(reverse=True)
+        left, got, used = REM_BUDGET, 0.0, set()
+        for _, v, pa, n, pair in opts:
+            if pair in used:
+                continue
+            used.add(pair)
+            k_casts = min(n, left / pa)
+            got += k_casts * v
+            left -= k_casts * pa
+            if left <= 1e-9:
+                break
+        res.append(round(got, 2))
+    return res
 
 
 def records(path):
@@ -88,7 +133,7 @@ def build(version, tables_dir, icon_index, log):
         if lv['spellId'] in want:
             levels[lv['id']] = lv
 
-    classes, out = [], {}
+    classes, out, rem = [], {}, {}
     for b in breeds:
         costs = {k: [arr(x['values']) for x in arr(b[f'statsPointsFor{n}'])] for k, n in
                  (('for', 'Strength'), ('int', 'Intelligence'), ('cha', 'Chance'), ('agi', 'Agility'),
@@ -106,7 +151,7 @@ def build(version, tables_dir, icon_index, log):
             for x in (sid, pair.get(sid)):
                 if x and x not in order:
                     order.append(x)
-        lst = []
+        lst, rem_rows = [], []
         for sid in order:
             s = spells.get(sid)
             if not s:
@@ -126,6 +171,11 @@ def build(version, tables_dir, icon_index, log):
                 grades.append(g)
             if not grades:
                 continue
+            top = max((levels[l] for l in arr(s['spellLevels']) if l in levels), key=lambda x: x['minPlayerLevel'])
+            rm = removal(arr(top['effects']))
+            if rm['pa'] or rm['pm']:
+                rem_rows.append({'rem': rm, 'pa': top['apCost'], 'lt': top['maxCastPerTurn'], 'lc': top['maxCastPerTarget'],
+                                 'cd': top['minCastInterval'], 'pair': min(sid, pair.get(sid) or sid)})
             grades.sort(key=lambda g: g['l'])
             rec = {'id': sid, 'n': txt(s['nameId']), 'var': pair.get(sid), 'g': grades}
             ic = icon_index(s.get('iconId'))
@@ -133,5 +183,6 @@ def build(version, tables_dir, icon_index, log):
                 rec['ic'] = ic
             lst.append(rec)
         out[str(b['id'])] = lst
+        rem[str(b['id'])] = removal_profile(rem_rows)
         log(f"  {txt(b['shortNameId'])} : {len(lst)} sorts, {sum(1 for x in lst if x['g'][-1]['d'])} qui font des dégâts")
-    return classes, {'v': version, 'classes': out}
+    return classes, {'v': version, 'classes': out, 'rem': rem}
