@@ -433,7 +433,10 @@ def score(t, R):
     r = sum(min(M['RES_CAP'], t[k]) for k in RES) / 500
     f = sum(t[k] for k in FIX) / 5 / M['HIT_REF']
     ehp = hp / max(0.05, 1 - r - f) + M['K_RPOU'] * t['rPou'] + M['K_RCRI'] * t['rCri']
-    return dict(dmg=(elem + push) * pmf, elem=elem * pmf, push=push * pmf, ehp=ehp, hp=hp, res=r * 100)
+    # dv : valeur des dégâts pour l'optimiseur ; hybride (cells = 4) : 2√(sorts × poussée), comme en JS
+    dmg = (elem + push) * pmf
+    dv = 2 * math.sqrt(max(0, elem) * max(0, push)) * pmf if R.get('cells') == 4 else dmg
+    return dict(dmg=dmg, dv=dv, elem=elem * pmf, push=push * pmf, ehp=ehp, hp=hp, res=r * 100)
 
 
 def objective(ids, R, goal, refs, fast=False):
@@ -479,17 +482,17 @@ def objective1(ids, R, goal, refs, exo):
         pen += max(0, R.get('minres', 0) - res_avg(t)) * 0.2
     d, e = refs
     if goal == 'dmg':
-        v = sc['dmg'] / d
+        v = sc['dv'] / d
     elif goal == 'ehp':
         v = sc['ehp'] / e
     elif goal == 'sag':
-        v = t['sag'] / 500 + 0.05 * sc['dmg'] / d
+        v = t['sag'] / 500 + 0.05 * sc['dv'] / d
     elif goal == 'pp':
-        v = t['pp'] / 300 + 0.05 * sc['dmg'] / d
+        v = t['pp'] / 300 + 0.05 * sc['dv'] / d
     elif goal == 'pou':
-        v = sc['push'] / d + 0.2 * sc['dmg'] / d
+        v = sc['push'] / d + 0.2 * sc['dv'] / d
     else:
-        v = 2 * (R['w'] * sc['dmg'] / d + (1 - R['w']) * sc['ehp'] / e)
+        v = 2 * (R['w'] * sc['dv'] / d + (1 - R['w']) * sc['ehp'] / e)
     return v - pen, sc, t, errs
 
 
@@ -594,10 +597,10 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
     # coups d'arme : valeur propre de chaque arme au point de linéarisation (dégâts avec elle - sans arme)
     if class_spells(R) and goal != 'ehp':
         tw = dict(t0, _wid=0)
-        d0 = score(tw, R)['dmg']
+        d0 = score(tw, R)['dv']
         for it in P:
             if it['slot'] == 'weapon' and weapon_spell(it['id']):
-                gain = score(dict(t0, _wid=it['id']), R)['dmg'] - d0
+                gain = score(dict(t0, _wid=it['id']), R)['dv'] - d0
                 if gain > 0:
                     D = D + int(round(1000 * gain)) * x[it['id']]
     # survie = PV / (1 - x) + 0,5 rés poussée + 0,5 rés crit, avec x = S / 2000,
@@ -654,7 +657,7 @@ def grad_dmg(t0, R):
         a, b = dict(t0), dict(t0)
         a[s] += h
         b[s] -= h
-        k[s] = (score(a, R)['dmg'] - score(b, R)['dmg']) / (2 * h)
+        k[s] = (score(a, R)['dv'] - score(b, R)['dv']) / (2 * h)
     return k
 
 
@@ -748,7 +751,7 @@ def solve_request(R, log=lambda s: None):
         e_ids, _, _ = run_goal(R, 'ehp', (3000, 7000), log)
         if d_ids is None:
             return {'status': 'infaisable', 'message': 'Aucun stuff ne respecte ces contraintes (PA, PM, PO, résistances minimales).'}
-        refs = (objective(d_ids, R, 'dmg', (3000, 7000))[1]['dmg'], objective(e_ids, R, 'ehp', (3000, 7000))[1]['ehp'])
+        refs = (objective(d_ids, R, 'dmg', (3000, 7000))[1]['dv'], objective(e_ids, R, 'ehp', (3000, 7000))[1]['ehp'])
     else:
         refs = (3000, 7000)
     ids, o, st = run_goal(R, R['goal'], refs, log)

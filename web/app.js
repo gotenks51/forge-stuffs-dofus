@@ -14,7 +14,7 @@ const SLOT = Object.fromEntries(SLOTS.map(s => [s[0], s]));
 const ELS = [['Terre', 'terre'], ['Feu', 'feu'], ['Eau', 'eau'], ['Air', 'air']];
 const GOALS = [['bal', 'Équilibré', 'resTous'], ['dmg', 'Dégâts max', 'dommages'], ['pou', 'Do pou max', 'dmgPoussee'], ['ehp', 'Survie max', 'pv'], ['sag', 'Sagesse (XP)', 'sagesse'], ['pp', 'Prospection (drop)', 'pp']];
 const MODES = [['pvp', 'PvP'], ['pvm', 'PvM']];
-const PUSHES = [[0, 'Aucun'], [4, 'Un peu (½ des poussées contre un obstacle)'], [8, 'Beaucoup (toujours contre un obstacle)']];
+const PUSHES = [[0, 'Aucun'], [4, 'Hybride : autant d\'élément que de do pou'], [8, 'Do pou d\'abord (toujours contre un obstacle)']];
 const SHOW = ['pa', 'pm', 'po', 'vit', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doT', 'doF', 'doE', 'doA', 'cri', 'doCri', 'doPou', 'sag', 'pp', 'ini', 'tac', 'fui', 'retPA', 'retPM', 'esqPA', 'esqPM', 'rPou', 'rCri', 'invo', 'soin'];
 
 let DB, BY, PRESETS = [], CLS = {};
@@ -75,7 +75,7 @@ function renderReq() {
   $('bname').value = S.name;
 }
 function reqLabel(R) {
-  return `${CLS[R.cls] || 'Classe'} ${R.level} · ${R.elements.join('/') || 'Terre'}${+R.cells ? (+R.cells > 4 ? ' + beaucoup de do pou' : ' + do pou') : ''} · ${R.mode === 'pvp' ? 'PvP' : 'PvM'} · ${(GOALS.find(g => g[0] === R.goal) || [])[1]}`;
+  return `${CLS[R.cls] || 'Classe'} ${R.level} · ${R.elements.join('/') || 'Terre'}${+R.cells ? (+R.cells > 4 ? ' + do pou' : '/do pou hybride') : ''} · ${R.mode === 'pvp' ? 'PvP' : 'PvM'} · ${(GOALS.find(g => g[0] === R.goal) || [])[1]}`;
 }
 
 // ---------- stuff ----------

@@ -432,7 +432,11 @@
     const r = RES.reduce((s, k) => s + Math.min(M.RES_CAP, t[k]), 0) / 500;
     const f = FIX.reduce((s, k) => s + t[k], 0) / 5 / M.HIT_REF;
     const ehp = hp / Math.max(0.05, 1 - r - f) + M.K_RPOU * t.rPou + M.K_RCRI * t.rCri;
-    return { dmg: (elem + push) * pmf, elem: elem * pmf, push: push * pmf, ehp, hp, res: r * 100 };
+    // dv : valeur des dégâts pour l'optimiseur. Hybride (R.cells = 4) : 2√(sorts × poussée), qui vaut la somme
+    // quand les deux sont égaux et chute si l'un manque : le stuff doit être aussi fort en élément qu'en do pou
+    const dmg = (elem + push) * pmf;
+    const dv = +R.cells === 4 ? 2 * Math.sqrt(Math.max(0, elem) * Math.max(0, push)) * pmf : dmg;
+    return { dmg, dv, elem: elem * pmf, push: push * pmf, ehp, hp, res: r * 100 };
   }
 
   // Valeur à maximiser pour une requête. refs = {dmg, ehp} pour normaliser l'équilibre.
@@ -449,12 +453,12 @@
     const n = refs || { dmg: 3000, ehp: 7000 };
     let v;
     switch (R.goal) {
-      case 'dmg': v = sc.dmg / n.dmg; break;
+      case 'dmg': v = sc.dv / n.dmg; break;
       case 'ehp': v = sc.ehp / n.ehp; break;
-      case 'sag': v = t.sag / 500 + 0.05 * sc.dmg / n.dmg; break;
-      case 'pp': v = t.pp / 300 + 0.05 * sc.dmg / n.dmg; break;
-      case 'pou': v = sc.push / n.dmg + 0.2 * sc.dmg / n.dmg; break; // interne : point de départ « do pou »
-      default: v = 2 * (R.w * sc.dmg / n.dmg + (1 - R.w) * sc.ehp / n.ehp);
+      case 'sag': v = t.sag / 500 + 0.05 * sc.dv / n.dmg; break;
+      case 'pp': v = t.pp / 300 + 0.05 * sc.dv / n.dmg; break;
+      case 'pou': v = sc.push / n.dmg + 0.2 * sc.dv / n.dmg; break;
+      default: v = 2 * (R.w * sc.dv / n.dmg + (1 - R.w) * sc.ehp / n.ehp);
     }
     return v - pen;
   }
@@ -658,7 +662,7 @@
     if (!refs) {
       const d = await run('dmg', { dmg: 3000, ehp: 7000 }, 'Dégâts max');
       const e = await run('ehp', { dmg: 3000, ehp: 7000 }, 'Survie max');
-      const dv = ctx.ev(d.eq).sc.dmg, evv = ctx.ev(e.eq).sc.ehp;
+      const dv = ctx.ev(d.eq).sc.dv, evv = ctx.ev(e.eq).sc.ehp;
       refs = { dmg: dv, ehp: evv };
       starts0All.push(d.eq, e.eq);
     }
