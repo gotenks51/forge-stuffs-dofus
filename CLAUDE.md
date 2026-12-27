@@ -168,6 +168,10 @@ Vérifications déjà faites :
   manquant (MIN_W) en JS/Python, contrainte exacte dans CP-SAT (c + 10 × objets ≥ 10 × min). Bouton « Prendre celles du stuff
   affiché » (initiative, fuite, esquives). Iop 199 Terre hybride PvP, w 0,6, do pou ≥ 420, minimums du stuff DofusBook
   (3 077 ini, 70 fuite, 68/40 esquives) : navigateur 2 288 dégâts / 5 098 PV eff., exact 2 514 / 4 871 (DofusBook 2 223 / 5 240).
+  Choix « Équilibre dégâts / survie » visible sous l'objectif (#wchips : 0,7 / 0,6 / 0,5 / 0,3 ; avertissement à 0,5 et moins).
+  Demandes enregistrées avant (sans R.v) : w 0,5 → 0,6 et do pou 300 → autoPou au chargement. Cas réel de l'utilisateur
+  (w 0,5, do pou 300, jets parfaits) : 1 451 dégâts / 11 462 PV eff., 46 % de rés, 51 Dommages, 0 do Terre ;
+  à w 0,6 ou 0,7 : 2 567 / 5 320, 1 157 force, 112 Dommages Terre, 420 do pou.
   Do pou minimum par défaut d'un hybride : autoPou = 2,1 × niveau arrondi à 10 (420 au niveau 199).
 - Les dégâts par tour des sorts sont mémorisés selon les seules stats utiles (DMG_KEYS) : JS et Python.
 

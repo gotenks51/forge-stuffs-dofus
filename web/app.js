@@ -22,7 +22,7 @@ let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.6, minpa: 11, minpm: 6, minpo: -6, minpou: 320, mins: {}, minres: 20, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.6, minpa: 11, minpm: 6, minpo: -6, minpou: 320, mins: {}, v: 2, minres: 20, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
 // do pou minimum par défaut d'un stuff hybride : ≈ 2,1 par niveau (420 au niveau 199, comme les stuffs hybrides joués)
 const autoPou = lv => Math.round(lv * 2.1 / 10) * 10;
@@ -85,6 +85,9 @@ function renderReq() {
   $('rare').checked = R.rare;
   $('mine').checked = !!R.mine;
   $('minresw').hidden = R.mode !== 'pvp';
+  $('wbox').hidden = R.goal !== 'bal';
+  $('wchips').innerHTML = [[0.7, 'Dégâts d\'abord'], [0.6, 'Plutôt dégâts'], [0.5, 'Moitié-moitié'], [0.3, 'Survie d\'abord']].map(([v, n]) => `<button class="chip" data-w="${v}" aria-pressed="${+R.w === v}">${n}</button>`).join('');
+  $('whint').textContent = +R.w <= 0.5 ? 'Attention : en PvP, ce réglage donne souvent des stuffs très résistants (40 % et plus) mais avec deux fois moins de dégâts.' : '';
   $('minres').innerHTML = [0, 10, 20, 30].map(v => `<button class="chip" data-minres="${v}" aria-pressed="${(R.minres || 0) === v}">${v ? v + ' %' : 'Aucune'}</button>`).join('');
   $('exos').innerHTML = EXOS.map(([k, n]) => `<button class="chip" data-exos="${k}" aria-pressed="${(R.exos || 'auto') === k}">${n}</button>`).join('');
   $('excl').innerHTML = R.excluded.length ? R.excluded.map(id => `<button data-unex="${id}">${esc(BY[id] ? BY[id].n : id)} ✕</button>`).join('') : '<span style="font-size:13px;color:#cfe0c9">Aucun</span>';
@@ -712,6 +715,7 @@ function bind() {
       }
       renderReq(); render(); setStatus(d.mins === 'none' ? 'Minimums effacés.' : 'Initiative, fuite et esquives de ce stuff fixées comme minimums : relance une optimisation pour trouver mieux avec au moins autant.');
     }
+    else if (d.w) { R.w = +d.w; renderReq(); render(); setStatus('Priorité changée : relance une optimisation.'); }
     else if (d.minres != null) { R.minres = +d.minres; renderReq(); render(); setStatus('Résistances minimales changées : relance une optimisation.'); }
     else if (d.el) { const i = R.elements.indexOf(d.el); if (i >= 0 && R.elements.length > 1) R.elements.splice(i, 1); else if (i < 0) R.elements.push(d.el); renderReq(); render(); }
     else if (d.push != null) {
@@ -800,9 +804,12 @@ WIDE.addEventListener?.('change', placeSpells);
 async function start(data) {
   if (!(data && data.S)) { try { const c = JSON.parse(localStorage.getItem('forge-current') || 'null'); if (c && c.S) data = c; } catch (e) { } }
   S = Object.assign(defaults(), data && data.S ? data.S : {});
+  const oldReq = !(S.req && S.req.v);
   S.req = Object.assign(defReq(), S.req || {});
   if (!S.req.ov) S.req.ov = {}; // anciennes sauvegardes
   if (S.req.minpou == null) S.req.minpou = +S.req.cells === 4 ? autoPou(S.req.level) : 0;
+  // demande ouverte avant le 27/12/2026 : anciens défauts (50/50, do pou 300) qui donnaient des stuffs très résistants mais peu offensifs
+  if (oldReq) { if (S.req.w === 0.5) S.req.w = 0.6; if (+S.req.cells === 4 && S.req.minpou === 300) S.req.minpou = autoPou(S.req.level); S.req.v = 2; }
   if (!S.req.mins) S.req.mins = {};
   if (!S.req.exos) { S.req.exos = 'auto'; S.req.xpa = S.req.xpm = S.req.xpo = 0; } // anciennes sauvegardes
   if (!S.req.rollV) { S.req.roll = 'good'; S.req.rollV = 1; } // jets réalistes par défaut
