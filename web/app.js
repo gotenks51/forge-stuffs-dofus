@@ -12,9 +12,9 @@ const si = k => SI[k] ? `<img class="si" src="img/stats/${SI[k]}.png" alt="">` :
 const SLOTS = [['hat', 'hat', 'Coiffe'], ['cape', 'cape', 'Cape'], ['amu', 'amu', 'Amulette'], ['belt', 'belt', 'Ceinture'], ['ring1', 'ring', 'Anneau 1'], ['ring2', 'ring', 'Anneau 2'], ['boots', 'boots', 'Bottes'], ['weapon', 'weapon', 'Arme'], ['shield', 'shield', 'Bouclier'], ['pet', 'pet', 'Familier / monture'], ['d1', 'dofus', 'Dofus 1'], ['d2', 'dofus', 'Dofus 2'], ['d3', 'dofus', 'Dofus 3'], ['d4', 'dofus', 'Dofus 4'], ['d5', 'dofus', 'Dofus 5'], ['d6', 'dofus', 'Dofus 6']];
 const SLOT = Object.fromEntries(SLOTS.map(s => [s[0], s]));
 const ELS = [['Terre', 'terre'], ['Feu', 'feu'], ['Eau', 'eau'], ['Air', 'air']];
-const GOALS = [['bal', 'Équilibré', 'resTous'], ['dmg', 'Dégâts max', 'dommages'], ['ehp', 'Survie max', 'pv'], ['sag', 'Sagesse (XP)', 'sagesse'], ['pp', 'Prospection (drop)', 'pp']];
+const GOALS = [['bal', 'Équilibré', 'resTous'], ['dmg', 'Dégâts max', 'dommages'], ['pou', 'Do pou max', 'dmgPoussee'], ['ehp', 'Survie max', 'pv'], ['sag', 'Sagesse (XP)', 'sagesse'], ['pp', 'Prospection (drop)', 'pp']];
 const MODES = [['pvp', 'PvP'], ['pvm', 'PvM']];
-const PUSHES = [[0, 'Aucun'], [4, 'Un peu'], [8, 'Beaucoup']];
+const PUSHES = [[0, 'Aucun'], [4, 'Un peu (½ des poussées contre un obstacle)'], [8, 'Beaucoup (toujours contre un obstacle)']];
 const SHOW = ['pa', 'pm', 'po', 'vit', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doT', 'doF', 'doE', 'doA', 'cri', 'doCri', 'doPou', 'sag', 'pp', 'ini', 'tac', 'fui', 'retPA', 'retPM', 'esqPA', 'esqPM', 'rPou', 'rCri', 'invo', 'soin'];
 
 let DB, BY, PRESETS = [], CLS = {};
@@ -205,10 +205,10 @@ function render() {
       : R.goal === 'sag' ? `<div class="hi"><span>${si('sag')}Sagesse</span><strong>${fmt(t.sag)}</strong></div>`
       : R.goal === 'pp' ? `<div class="hi"><span>${si('pp')}Prospection</span><strong>${fmt(t.pp)}</strong></div>`
       : `<div class="hi"><span>Objectif</span><strong style="font-size:17px">${esc(goalLab)}</strong></div>`}
-    <div><span>${si('do')}Dégâts / tour</span><strong>${fmt(sc.dmg)}</strong></div>
+    <div><span>${si('do')}Dégâts / tour${R.mode === 'pvp' ? ` <em title="En PvP, l'adversaire a ${C.M.PVP_RES} % de résistances : elles réduisent les dégâts des sorts, pas la poussée.">(cible ${C.M.PVP_RES} % rés.)</em>` : ''}</span><strong>${fmt(sc.dmg)}</strong></div>
     <div><span>${si('vit')}PV effectifs</span><strong>${fmt(sc.ehp)}</strong></div>`;
   const pe = sc.dmg ? sc.elem / sc.dmg * 100 : 0;
-  $('split').innerHTML = `<div style="font-size:13px;color:var(--mute)">Dégâts estimés : ${C.classSpells(R) ? 'sorts' : 'élément (modèle générique)'} ${fmt(sc.elem)} · poussée ${fmt(sc.push)}${ev.known ? '' : ' · lance une optimisation pour obtenir le score'}</div>
+  $('split').innerHTML = `<div style="font-size:13px;color:var(--mute)">Dégâts estimés${R.mode === 'pvp' ? ` contre un adversaire à ${C.M.PVP_RES} % de rés.` : ''} : ${C.classSpells(R) ? 'sorts' : 'élément (modèle générique)'} ${fmt(sc.elem)} · poussée ${fmt(sc.push)}${ev.known ? '' : ' · lance une optimisation pour obtenir le score'}</div>
     <div class="bar"><i style="width:${pe}%;background:var(--acc)"></i><i style="width:${100 - pe}%;background:var(--gold)"></i></div>`;
   for (const [id, pairs] of Object.entries(BOXES)) $(id).innerHTML = statList(pairs, ev);
   renderCar(ev);
@@ -272,7 +272,7 @@ function pushLine(pou, avg, t, R) {
 }
 function renderSpells(ev) {
   const R = S.req, t = ev.t, box = $('spells');
-  const all = C.levelSpells(R).filter(sp => sp.g.d.length);
+  const all = C.levelSpells(R).filter(sp => sp.g.d.length || sp.g.pou);
   const tg = { res: +(R.tgt?.res || 0), fix: +(R.tgt?.fix || 0) };
   const rot = C.rotation(t, R, (tg.res || tg.fix) ? tg : null);
   const usedIds = rot ? rot.casts : {};
@@ -302,7 +302,7 @@ function renderSpells(ev) {
   else {
     const seq = [...(rot.weapon && usedIds[rot.weapon.id] ? [rot.weapon] : []), ...main.filter(sp => usedIds[sp.id])]
       .map(sp => `${esc(sp.n)}${sp.weapon ? ' (arme)' : ''} ×${(usedIds[sp.id] / rot.H).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}`).join(', ');
-    head = `<p class="rot">Meilleure suite pour ${t.pa} PA : <b>${fmt(rot.dpt)}</b> dégâts par tour${(tg.res || tg.fix) ? ' contre cette cible' : ''}<br><span class="meta">${seq} (moyenne sur ${rot.H} tours, relances comprises, une variante par paire)<br>Dans le score, avec le bonus de PM et la poussée : ${fmt(ev.sc.dmg)} par tour.</span></p>`;
+    head = `<p class="rot">Meilleure suite pour ${t.pa} PA : <b>${fmt(rot.dpt)}</b> dégâts par tour${(tg.res || tg.fix) ? ' contre cette cible' : R.mode === 'pvp' ? ` (sorts contre ${C.M.PVP_RES} % de rés., poussée comprise)` : ' (poussée comprise)'}<br><span class="meta">${seq} (moyenne sur ${rot.H} tours, relances comprises, une variante par paire)<br>Dans le score, avec le bonus de PM et la poussée : ${fmt(ev.sc.dmg)} par tour.</span></p>`;
   }
   box.innerHTML = `<h3>Sorts et dégâts</h3>${model}${tgt}${head}
     <p class="meta" style="margin:0 0 8px">Poussée : ${fmt(push)} par case bloquée (avant résistance à la poussée).</p>
@@ -618,7 +618,7 @@ function bind() {
     else if (d.minres != null) { R.minres = +d.minres; renderReq(); render(); setStatus('Résistances minimales changées : relance une optimisation.'); }
     else if (d.el) { const i = R.elements.indexOf(d.el); if (i >= 0 && R.elements.length > 1) R.elements.splice(i, 1); else if (i < 0) R.elements.push(d.el); renderReq(); render(); }
     else if (d.push != null) { R.cells = +d.push; renderReq(); render(); }
-    else if (d.goal) { R.goal = d.goal; renderReq(); render(); }
+    else if (d.goal) { R.goal = d.goal; if (d.goal === 'pou' && !+R.cells) R.cells = 8; renderReq(); render(); } // do pou sans poussée : rien à optimiser
     else if (d.unex) { R.excluded = R.excluded.filter(x => x !== +d.unex); renderReq(); render(); }
     else if (d.slot) openSheet(d.slot);
     else if (d.stat) { openStat = openStat === d.stat ? null : d.stat; render(); }

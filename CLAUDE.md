@@ -105,7 +105,18 @@ Vérifications déjà faites :
 - Modèle générique (R.model = 'generique', ou classe sans sort de dégâts dans ces éléments) :
   PA × 11 × (100 + stat + puissance)/100 × (1 + 0,2 × c) + PA/3,5 × (dommages + dommages élément
   + c × do crit), avec c = min(1, (15 + %crit)/100). En multi-éléments : moyenne des éléments choisis.
-- Poussée = (niveau/2 + 32 + do pou) × cases/4 (0, 4 ou 8 cases bloquées par tour).
+- Poussée (modèle « sorts ») : chaque sort qui pousse (champ `pou` de spells.json, poussée d'ennemis) ajoute à la valeur
+  d'un lancer (niveau/2 + 32 + do pou) × pou / 4 × part des poussées contre un obstacle (R.cells 0/4/8 → 0, ½, 1) ;
+  ces sorts entrent dans la suite même sans ligne de dégâts (Violence, Coup pour Coup). pushValue / push_value ;
+  rotationValue / rotation renvoient (dégâts par tour, dont poussée). Avant (jusqu'au 27/12/2026), la poussée était une
+  constante (cases/4 par tour) hors de la suite : Iop 199 « beaucoup de do pou » ne trouvait que 79 do pou.
+- PvP : l'adversaire a M.PVP_RES = 30 % de résistances ; elles réduisent les dégâts des sorts (et le modèle générique),
+  pas la poussée (elemK / elem_k, appliqué dans le choix de la suite). L'affichage des sorts garde la cible R.tgt.
+- Objectif « Do pou max » (goal 'pou') : sc.push / n.dmg + 0,2 × sc.dmg / n.dmg ; CP-SAT : 200000 × do pou + D.
+  L'optimiseur du navigateur part aussi d'un stuff do pou quand R.cells > 0 (un stuff élémentaire ne devient pas do pou
+  objet par objet). Iop 199 Terre do pou PvP : 615 do pou, Intimidation (3 cases) ≈ 560 contre un obstacle ; exact : 2 220 de poussée/tour.
+  Le modèle trouve un stuff élémentaire légèrement meilleur en « Dégâts max » (3 147 contre 2 828 à 30 % de rés.).
+- Poussée, modèle générique : (niveau/2 + 32 + do pou) × cases/4 (0, 4 ou 8 cases bloquées par tour).
 - Facteur PM : 1 + 0,08 × (min(PM, 7) − 5).
 - Survie : PV / (1 − rés% moyenne (plafond 50) − rés fixes moyennes/400) + 0,5 × rés poussée + 0,5 × rés crit.
 - Équilibré = 2 × (w × D/Dref + (1−w) × E/Eref), refs = meilleurs stuffs « dégâts » et « survie »

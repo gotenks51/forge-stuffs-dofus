@@ -3,7 +3,7 @@
 (function (root) {
   const M = {
     PARCHO: 100, BASE_PER_PA: 11.0, PA_PER_CAST: 3.5, SPELL_CRIT: 15, CRIT_BASE_BONUS: 0.2,
-    PM_BONUS: 0.08, PM_CAP: 6, RES_CAP: 50, HIT_REF: 400, K_RPOU: 0.5, K_RCRI: 0.5,
+    PM_BONUS: 0.08, PM_CAP: 6, RES_CAP: 50, HIT_REF: 400, K_RPOU: 0.5, K_RCRI: 0.5, PVP_RES: 30,
   };
   const EL = { Terre: ['for', 'doT'], Feu: ['int', 'doF'], Eau: ['cha', 'doE'], Air: ['agi', 'doA'] };
   const COND_STAT = { PA: 'pa', PM: 'pm', Force: 'for', Intelligence: 'int', Chance: 'cha', 'Agilité': 'agi', 'Vitalité': 'vit', Sagesse: 'sag' };
@@ -238,11 +238,13 @@
   function classSpells(R) {
     if (!SPELLS || R.model === 'generique') return null;
     const els = (R.elements.length ? R.elements : ['Terre']).map(e => EL_CODE[e]);
-    const key = R.cls + '|' + R.level + '|' + els.join('');
+    const pushOn = +R.cells > 0;
+    const key = R.cls + '|' + R.level + '|' + els.join('') + '|' + pushOn;
     if (key in spellCache) return spellCache[key];
     const ok = new Set([...els, 'B']);
     if (els.includes('T')) ok.add('N');
-    const out = levelSpells(R).filter(sp => sp.g.d.length && sp.g.pa >= 1 && sp.g.d.every(l => ok.has(l[0])));
+    // sorts à dégâts dans ces éléments ; avec la poussée, aussi les sorts qui poussent sans faire de dégâts
+    const out = levelSpells(R).filter(sp => sp.g.pa >= 1 && (sp.g.d.length || (pushOn && sp.g.pou)) && sp.g.d.every(l => ok.has(l[0])));
     return (spellCache[key] = out.length ? out : null);
   }
   function bestEl(t) {
@@ -266,6 +268,12 @@
     for (const l of g.c) k += l[3] * lineVal(t, l[0], (l[1] + l[2]) / 2, true, sp.melee, tg, sp.weapon);
     return (1 - c) * n + c * k;
   }
+  // dégâts de poussée d'un lancer : (niveau/2 + 32 + do pou) × cases / 4 contre un obstacle (ni critique ni
+  // % de résistance), × part des poussées qui finissent contre un obstacle : R.cells 0 / 4 / 8 → 0 / ½ / 1
+  const pushFrac = R => Math.max(0, Math.min(8, +R.cells || 0)) / 8;
+  // PvP : l'adversaire a des résistances %, qui réduisent les dégâts élémentaires mais pas la poussée
+  const elemK = R => R.mode === 'pvp' ? 1 - M.PVP_RES / 100 : 1;
+  const pushValue = (t, sp, R) => sp.g.pou ? sp.g.pou * Math.max(0, R.level / 2 + 32 + t.doPou) / 4 * pushFrac(R) : 0;
   function maxCasts(g, pa) {
     const per = Math.min(g.lt || 1e9, g.lc || 1e9), byPa = Math.floor(H * pa / g.pa);
     let n;
@@ -291,7 +299,7 @@
     const L0 = classSpells(R);
     if (!L0) return null;
     const W = weaponOf(t), L = W ? L0.concat([W]) : L0;
-    const pa = Math.max(1, Math.min(30, t.pa)), C = H * pa;
+    const pa = Math.max(1, Math.min(30, t.pa)), C = H * pa, kE = tg ? 1 : elemK(R);
     const groups = [], gi = {};
     for (const sp of L) { if (!(sp.grp in gi)) { gi[sp.grp] = groups.length; groups.push([]); } groups[gi[sp.grp]].push(sp); }
     let dp = new Array(C + 1).fill(0);
@@ -299,7 +307,7 @@
     for (const grp of groups) {
       const best = new Array(C + 1).fill(-1), who = new Array(C + 1).fill(null);
       for (const sp of grp) {
-        const v = castValue(t, sp, tg), m = maxCasts(sp.g, pa);
+        const v = castValue(t, sp, tg) * kE + pushValue(t, sp, R), m = maxCasts(sp.g, pa);
         for (let k = 1; k <= m; k++) {
           const w = k * sp.g.pa;
           if (w > C) break;
@@ -317,9 +325,10 @@
       dp = nd; picks.push([pk, who]);
     }
     const casts = {};
-    let c = C;
+    let c = C, pu = 0;
     for (let i = picks.length - 1; i >= 0; i--) { const w = picks[i][0][c]; if (w) { const [id, k] = picks[i][1][w]; casts[id] = k; c -= w; } }
-    return { dpt: dp[C] / H, casts, H, spells: L, weapon: W };
+    for (const sp of L) if (casts[sp.id]) pu += casts[sp.id] * pushValue(t, sp, R);
+    return { dpt: dp[C] / H, push: pu / H, casts, H, spells: L, weapon: W };
   }
   // dégâts affichés, comme en jeu (arrondis à chaque étape) ; mult = % dommages aux sorts ou d'armes
   function hit(t, el, jet, crit, melee, tg, weapon) {
@@ -348,11 +357,12 @@
   let BUF = null;
   function rotationValue(t, R) {
     const L = classSpells(R);
-    const pa = Math.max(1, Math.min(30, t.pa)), C = H * pa;
-    if (!BUF || BUF.n < C + 1) BUF = { n: C + 1, dp: new Float64Array(C + 1), nd: new Float64Array(C + 1), best: new Float64Array(C + 1), ws: new Int32Array(C + 1) };
-    const { best, ws } = BUF;
-    let dp = BUF.dp, nd = BUF.nd;
-    dp.fill(0, 0, C + 1);
+    const pa = Math.max(1, Math.min(30, t.pa)), C = H * pa, kE = elemK(R);
+    if (!BUF || BUF.n < C + 1) BUF = { n: C + 1, dp: new Float64Array(C + 1), nd: new Float64Array(C + 1), best: new Float64Array(C + 1), ws: new Int32Array(C + 1),
+      pp: new Float64Array(C + 1), np: new Float64Array(C + 1), bp: new Float64Array(C + 1) };
+    const { best, ws, bp } = BUF;
+    let dp = BUF.dp, nd = BUF.nd, pp = BUF.pp, np = BUF.np; // pp : part de poussée de la meilleure suite
+    dp.fill(0, 0, C + 1); pp.fill(0, 0, C + 1);
     if (!L.groups) {
       const gi = {}, groups = [];
       for (const sp of L) { if (!(sp.grp in gi)) { gi[sp.grp] = groups.length; groups.push([]); } groups[gi[sp.grp]].push(sp); }
@@ -362,37 +372,38 @@
     for (const grp of GR) {
       best.fill(-1, 0, C + 1);
       for (const sp of grp) {
-        const v = castValue(t, sp, null), m = maxCasts(sp.g, pa);
+        const u = pushValue(t, sp, R), v = castValue(t, sp, null) * kE + u, m = maxCasts(sp.g, pa);
         for (let k = 1; k <= m; k++) {
           const w = k * sp.g.pa;
           if (w > C) break;
-          if (k * v > best[w]) best[w] = k * v;
+          if (k * v > best[w]) { best[w] = k * v; bp[w] = k * u; }
         }
       }
       let nw = 0;
       for (let w = 1; w <= C; w++) if (best[w] >= 0) ws[nw++] = w;
-      nd[0] = dp[0];
+      nd[0] = dp[0]; np[0] = pp[0];
       for (let c = 1; c <= C; c++) {
-        let m = dp[c];
+        let m = dp[c], mp = pp[c];
         for (let i = 0; i < nw; i++) {
           const w = ws[i];
           if (w > c) break;
           const v = dp[c - w] + best[w];
-          if (v > m) m = v;
+          if (v > m) { m = v; mp = pp[c - w] + bp[w]; }
         }
-        nd[c] = m;
+        nd[c] = m; np[c] = mp;
       }
-      const x = dp; dp = nd; nd = x;
+      let x = dp; dp = nd; nd = x;
+      x = pp; pp = np; np = x;
     }
-    BUF.dp = dp; BUF.nd = nd;
-    return dp[C] / H;
+    BUF.dp = dp; BUF.nd = nd; BUF.pp = pp; BUF.np = np;
+    return [dp[C] / H, pp[C] / H];
   }
   // mémoire des dégâts par tour : seules ces stats comptent (le reste du stuff ne change rien)
-  const DMG_KEYS = ['pa', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doN', 'doT', 'doF', 'doE', 'doA', 'doCri', 'cri', 'dSort', 'dMel', 'dDist', 'dArm', '_wid'];
+  const DMG_KEYS = ['pa', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doN', 'doT', 'doF', 'doE', 'doA', 'doCri', 'cri', 'dSort', 'dMel', 'dDist', 'dArm', 'doPou', '_wid'];
   let dptMemo = new Map();
   function spellDpt(t, R) {
     if (!classSpells(R)) return null;
-    let key = R.cls + '|' + R.level + '|' + R.elements.join('');
+    let key = R.cls + '|' + R.level + '|' + R.elements.join('') + '|' + R.cells + '|' + R.mode;
     for (const k of DMG_KEYS) key += '|' + t[k];
     let v = dptMemo.get(key);
     if (v === undefined) {
@@ -406,16 +417,16 @@
   function score(t, R) {
     const els = R.elements.length ? R.elements : ['Terre'];
     const c = Math.min(1, (M.SPELL_CRIT + t.cri) / 100);
-    const rot = spellDpt(t, R);
-    let elem = 0;
-    if (rot !== null) elem = rot;
+    const rot = spellDpt(t, R); // [dégâts par tour, dont poussée] ou null
+    let elem = 0, push;
+    if (rot !== null) { elem = rot[0] - rot[1]; push = rot[1]; }
     else for (const e of els) {
       const [ch, dom] = EL[e];
       elem += t.pa * M.BASE_PER_PA * (100 + t[ch] + t.pui) / 100 * (1 + M.CRIT_BASE_BONUS * c)
         + t.pa / M.PA_PER_CAST * (t.do + t[dom] + c * t.doCri);
     }
-    if (rot === null) elem /= els.length;
-    const push = (R.level / 2 + 32 + t.doPou) * (+R.cells) / 4;
+    // modèle générique : cases bloquées par tour ; avec les sorts, la poussée vient des sorts qui poussent
+    if (rot === null) { elem = elem / els.length * elemK(R); push = (R.level / 2 + 32 + t.doPou) * (+R.cells) / 4; }
     const pmf = 1 + M.PM_BONUS * (Math.min(t.pm, M.PM_CAP) - 5);
     const hp = 50 + 5 * R.level + t.vit;
     const r = RES.reduce((s, k) => s + Math.min(M.RES_CAP, t[k]), 0) / 500;
@@ -442,6 +453,7 @@
       case 'ehp': v = sc.ehp / n.ehp; break;
       case 'sag': v = t.sag / 500 + 0.05 * sc.dmg / n.dmg; break;
       case 'pp': v = t.pp / 300 + 0.05 * sc.dmg / n.dmg; break;
+      case 'pou': v = sc.push / n.dmg + 0.2 * sc.dmg / n.dmg; break; // interne : point de départ « do pou »
       default: v = 2 * (R.w * sc.dmg / n.dmg + (1 - R.w) * sc.ehp / n.ehp);
     }
     return v - pen;
@@ -637,6 +649,12 @@
       return best;
     };
     let refs = opts.refs;
+    // stuff « do pou » comme départ : un stuff élémentaire ne devient pas do pou objet par objet
+    // (il faut beaucoup de do pou d'un coup pour que la poussée vaille les sorts élémentaires)
+    if (+R.cells > 0 && R.goal !== 'pou' && !opts.noPouStart) {
+      const p = await run('pou', refs || { dmg: 3000, ehp: 7000 }, 'Stuff do pou', null, null, 1);
+      starts0All.push(p.eq);
+    }
     if (!refs) {
       const d = await run('dmg', { dmg: 3000, ehp: 7000 }, 'Dégâts max');
       const e = await run('ehp', { dmg: 3000, ehp: 7000 }, 'Survie max');
@@ -714,6 +732,6 @@
     return out;
   }
 
-  root.Core = { compareLevels, compareElements, ELEMENTS, weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
+  root.Core = { compareLevels, compareElements, ELEMENTS, weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, elemK, pushValue, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

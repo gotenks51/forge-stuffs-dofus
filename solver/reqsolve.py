@@ -1,7 +1,7 @@
 """Solveur exact pour une demande envoyée depuis le site (toute classe, tout niveau).
 
 Usage : python3 reqsolve.py demande.json > solution.json
-Demande : { cls, level, elements:[...], cells, mode:'pvp'|'pvm', goal:'bal'|'dmg'|'ehp'|'sag'|'pp',
+Demande : { cls, level, elements:[...], cells, mode:'pvp'|'pvm', goal:'bal'|'dmg'|'pou'|'ehp'|'sag'|'pp',
             w, minpa, minpm, minpo, exos, xpa, xpm, xpo, roll, rare, excluded:[ids] }
 exos : 'auto' (choisis par le solveur) | 'none' | 'main' (xpa, xpm, xpo : 0 ou 1).
 Formules identiques à site/core.js. Étapes : dégâts max et survie max (références), puis
@@ -18,7 +18,7 @@ SETS = {int(k): v for k, v in DB['sets'].items()}
 _SP = os.path.join(ROOT, 'web', 'spells.json')
 SPELLS = json.load(open(_SP, encoding='utf-8')) if os.path.exists(_SP) else None
 M = dict(PARCHO=100, BASE_PER_PA=11.0, PA_PER_CAST=3.5, SPELL_CRIT=15, CRIT_BASE_BONUS=0.2,
-         PM_BONUS=0.08, PM_CAP=6, RES_CAP=50, HIT_REF=400, K_RPOU=0.5, K_RCRI=0.5)
+         PM_BONUS=0.08, PM_CAP=6, RES_CAP=50, HIT_REF=400, K_RPOU=0.5, K_RCRI=0.5, PVP_RES=30)
 EL = {'Terre': ('for', 'doT'), 'Feu': ('int', 'doF'), 'Eau': ('cha', 'doE'), 'Air': ('agi', 'doA')}
 COND = {'PA': 'pa', 'PM': 'pm', 'Force': 'for', 'Intelligence': 'int', 'Chance': 'cha', 'Agilité': 'agi',
         'Vitalité': 'vit', 'Sagesse': 'sag'}
@@ -254,7 +254,8 @@ def class_spells(R):
     if not lst:
         return None
     es = [EL_CODE[e] for e in els(R)]
-    key = (R.get('cls', 8), R['level'], ''.join(es))
+    push_on = (R.get('cells') or 0) > 0
+    key = (R.get('cls', 8), R['level'], ''.join(es), push_on)
     if key in _spell_cache:
         return _spell_cache[key]
     ok = set(es) | {'B'}
@@ -263,7 +264,8 @@ def class_spells(R):
     out = []
     for s in lst:
         g = grade_at(s, R['level'])
-        if not g or not g['d'] or g['pa'] < 1 or not all(l[0] in ok for l in g['d']):
+        # sorts à dégâts dans ces éléments ; avec la poussée, aussi les sorts qui poussent sans dégâts
+        if not g or g['pa'] < 1 or not (g['d'] or (push_on and g.get('pou'))) or not all(l[0] in ok for l in g['d']):
             continue
         out.append({'id': s['id'], 'grp': min(s['id'], s['var']) if s.get('var') else s['id'], 'g': g,
                     'melee': g['po'][1] <= 1})
@@ -304,6 +306,21 @@ def cast_value(t, sp, tg):
     return (1 - c) * n + c * k
 
 
+def push_frac(R):
+    return max(0, min(8, R.get('cells') or 0)) / 8
+
+
+def elem_k(R):
+    """PvP : l'adversaire a des résistances %, qui réduisent les dégâts élémentaires mais pas la poussée."""
+    return 1 - M['PVP_RES'] / 100 if R.get('mode') == 'pvp' else 1
+
+
+def push_value(t, sp, R):
+    """Poussée d'un lancer contre un obstacle : (niveau/2 + 32 + do pou) × cases / 4 × part des poussées bloquées."""
+    pou = sp['g'].get('pou') or 0
+    return pou * max(0, R['level'] / 2 + 32 + t['doPou']) / 4 * push_frac(R) if pou else 0
+
+
 def max_casts(g, pa):
     per = min(g['lt'] or 10 ** 9, g['lc'] or 10 ** 9)
     by_pa = H * pa // g['pa']
@@ -342,6 +359,7 @@ def rotation(t, R, tg=None):
         L = L + [W]
     pa = max(1, min(30, t['pa']))
     C = H * pa
+    kE = 1 if tg else elem_k(R)
     groups, gi = [], {}
     for sp in L:
         if sp['grp'] not in gi:
@@ -349,33 +367,37 @@ def rotation(t, R, tg=None):
             groups.append([])
         groups[gi[sp['grp']]].append(sp)
     dp = [0] * (C + 1)
+    pp = [0] * (C + 1)   # part de poussée de la meilleure suite (même choix que rotationValue en JS)
     for grp in groups:
         best = [-1] * (C + 1)
+        bp = [0] * (C + 1)
         for sp in grp:
-            v, m = cast_value(t, sp, tg), max_casts(sp['g'], pa)
+            u = push_value(t, sp, R)
+            v, m = cast_value(t, sp, tg) * kE + u, max_casts(sp['g'], pa)
             for k in range(1, m + 1):
                 w = k * sp['g']['pa']
                 if w > C:
                     break
                 if k * v > best[w]:
                     best[w] = k * v
-        items = [(w, b) for w, b in enumerate(best) if b >= 0]
-        nd = dp[:]
+                    bp[w] = k * u
+        items = [(w, b, bp[w]) for w, b in enumerate(best) if b >= 0]
+        nd, np_ = dp[:], pp[:]
         for c in range(1, C + 1):
-            m = nd[c]
-            for w, b in items:
+            m, mp = dp[c], pp[c]
+            for w, b, u in items:
                 if w > c:
                     break
                 v = dp[c - w] + b
                 if v > m:
-                    m = v
-            nd[c] = m
-        dp = nd
-    return dp[C] / H
+                    m, mp = v, pp[c - w] + u
+            nd[c], np_[c] = m, mp
+        dp, pp = nd, np_
+    return dp[C] / H, pp[C] / H
 
 
 DMG_KEYS = ('pa', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doN', 'doT', 'doF', 'doE', 'doA', 'doCri', 'cri', 'dSort',
-            'dMel', 'dDist', 'dArm', '_wid')
+            'dMel', 'dDist', 'dArm', 'doPou', '_wid')
 _dpt_memo = {}
 
 
@@ -383,7 +405,7 @@ def spell_dpt(t, R):
     """Dégâts par tour des sorts, mémorisés : seules les stats de DMG_KEYS comptent."""
     if not class_spells(R):
         return None
-    key = (R.get('cls', 8), R['level'], tuple(R['elements'])) + tuple(t.get(k, 0) for k in DMG_KEYS)
+    key = (R.get('cls', 8), R['level'], tuple(R['elements']), R.get('cells') or 0, R.get('mode')) + tuple(t.get(k, 0) for k in DMG_KEYS)
     v = _dpt_memo.get(key)
     if v is None:
         if len(_dpt_memo) > 200000:
@@ -394,17 +416,18 @@ def spell_dpt(t, R):
 
 def score(t, R):
     c = min(1, (M['SPELL_CRIT'] + t['cri']) / 100)
-    rot = spell_dpt(t, R)
+    rot = spell_dpt(t, R)   # (dégâts par tour, dont poussée) ou None
     elem = 0
     if rot is not None:
-        elem = rot
+        elem, push = rot[0] - rot[1], rot[1]
     else:
         for e in els(R):
             ch, dom = EL[e]
             elem += t['pa'] * M['BASE_PER_PA'] * (100 + t[ch] + t['pui']) / 100 * (1 + M['CRIT_BASE_BONUS'] * c) \
                 + t['pa'] / M['PA_PER_CAST'] * (t['do'] + t[dom] + c * t['doCri'])
-        elem /= len(els(R))
-    push = (R['level'] / 2 + 32 + t['doPou']) * R['cells'] / 4
+        # modèle générique : cases bloquées par tour ; avec les sorts, la poussée vient des sorts qui poussent
+        elem = elem / len(els(R)) * elem_k(R)
+        push = (R['level'] / 2 + 32 + t['doPou']) * R['cells'] / 4
     pmf = 1 + M['PM_BONUS'] * (min(t['pm'], M['PM_CAP']) - 5)
     hp = 50 + 5 * R['level'] + t['vit']
     r = sum(min(M['RES_CAP'], t[k]) for k in RES) / 500
@@ -463,6 +486,8 @@ def objective1(ids, R, goal, refs, exo):
         v = t['sag'] / 500 + 0.05 * sc['dmg'] / d
     elif goal == 'pp':
         v = t['pp'] / 300 + 0.05 * sc['dmg'] / d
+    elif goal == 'pou':
+        v = sc['push'] / d + 0.2 * sc['dmg'] / d
     else:
         v = 2 * (R['w'] * sc['dmg'] / d + (1 - R['w']) * sc['ehp'] / e)
     return v - pen, sc, t, errs
@@ -605,6 +630,8 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
         m.Maximize(200000 * T['sag'] + D)
     elif goal == 'pp':
         m.Maximize(200000 * T['pp'] + D)
+    elif goal == 'pou':
+        m.Maximize(200000 * T['doPou'] + D)
     else:
         m.Maximize(int(round(2e7 * R['w'] / d)) * D + int(round(2e7 * (1 - R['w']) / e)) * E)
     sv = cp_model.CpSolver()
@@ -635,6 +662,8 @@ def start_point(R):
     """Totaux typiques d'un bon stuff, pour la première linéarisation."""
     t = base(R)
     t.update(pa=11, pm=6, cri=15, pui=100)
+    if R.get('goal') == 'pou':
+        t['doPou'] = 400
     for e in els(R):
         t[EL[e][0]] = max(t[EL[e][0]], 800 * min(1, R['level'] / 200))
     return (t, 3000, 0.15)
