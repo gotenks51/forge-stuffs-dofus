@@ -527,12 +527,43 @@ def res_avg(t):
     return sum(min(M['RES_CAP'], t[k]) for k in RES) / 5
 
 
+# stats « comme en jeu » (même chose que DERIV dans core.js) : part donnée par la base et les caractéristiques
+DERIV = {
+    'ini': (0, [('for', 1), ('int', 1), ('cha', 1), ('agi', 1)]),
+    'tac': (0, [('agi', 10)]), 'fui': (0, [('agi', 10)]),
+    'esqPA': (0, [('sag', 10)]), 'esqPM': (0, [('sag', 10)]), 'retPA': (0, [('sag', 10)]), 'retPM': (0, [('sag', 10)]),
+    'pp': (100, [('cha', 10)]), 'pod': (1000, [('for', 0.2)]),
+}
+MINS = ['ini', 'fui', 'tac', 'esqPA', 'esqPM', 'retPA', 'retPM', 'pp']
+MIN_W = {'ini': 0.002, 'fui': 0.05, 'tac': 0.05, 'esqPA': 0.05, 'esqPM': 0.05, 'retPA': 0.05, 'retPM': 0.05, 'pp': 0.02}
+
+
+def deriv_part(t, k):
+    d = DERIV.get(k)
+    if not d:
+        return 0
+    v = d[0]
+    for c, q in d[1]:
+        x = t.get(c, 0)
+        v += x if q == 1 else int(round(x * 5)) if q < 1 else x // q
+    return v
+
+
+def game_stat(t, k):
+    return t.get(k, 0) + deriv_part(t, k)
+
+
+def mins_pen(t, R):
+    mn = R.get('mins') or {}
+    return sum(max(0, mn[k] - game_stat(t, k)) * MIN_W[k] for k in MINS if mn.get(k))
+
+
 def objective1(ids, R, goal, refs, exo):
     t = totals(ids, R, exo)
     sc = score(t, R)
     errs = errors(ids, t, R)
     pen = len(errs) * 5 + max(0, R['minpa'] - t['pa']) * 3 + max(0, R['minpm'] - t['pm']) * 3 \
-        + max(0, R['minpo'] - t['po']) * 2 + max(0, (R.get('minpou') or 0) - t['doPou']) * 0.01
+        + max(0, R['minpo'] - t['po']) * 2 + max(0, (R.get('minpou') or 0) - t['doPou']) * 0.01 + mins_pen(t, R)
     if R['mode'] == 'pvp':   # PvP : pas de résistance négative, moyenne minimale de résistances % (plafond 50)
         pen += sum(max(0, -t[k]) for k in RES) * 0.05
         pen += max(0, R.get('minres', 0) - res_avg(t)) * 0.2
@@ -544,7 +575,7 @@ def objective1(ids, R, goal, refs, exo):
     elif goal == 'sag':
         v = t['sag'] / 500 + 0.05 * sc['dv'] / d
     elif goal == 'pp':
-        v = t['pp'] / 300 + 0.05 * sc['dv'] / d
+        v = game_stat(t, 'pp') / 300 + 0.05 * sc['dv'] / d
     elif goal == 'pou':
         v = sc['push'] / d + 0.2 * sc['dv'] / d
     else:
@@ -666,6 +697,16 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
     m.Add(T['po'] >= R['minpo'])
     if R.get('minpou'):
         m.Add(T['doPou'] >= int(R['minpou']))
+    # minimums de stats secondaires « comme en jeu » : floor(c / 10) + objets >= m  <=>  c + 10 × objets >= 10 m
+    for k, mv in (R.get('mins') or {}).items():
+        if k not in MINS or not mv:
+            continue
+        b0, parts = DERIV[k]
+        if k == 'ini':
+            m.Add(T['ini'] + sum(T[c] for c, _ in parts) >= int(mv))
+        else:
+            c, q = parts[0]
+            m.Add(T[c] + q * (T[k] + b0) >= q * int(mv))
     m.Add(T['cri'] + M['SPELL_CRIT'] <= 100)
     if R['mode'] == 'pvp':
         for r in RES:
@@ -712,7 +753,7 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
     elif goal == 'sag':
         m.Maximize(200000 * T['sag'] + D)
     elif goal == 'pp':
-        m.Maximize(200000 * T['pp'] + D)
+        m.Maximize(20000 * (10 * T['pp'] + T['cha']) + D)   # prospection = 100 + Chance / 10 + objets
     elif goal == 'pou':
         m.Maximize(200000 * T['doPou'] + D)
     else:

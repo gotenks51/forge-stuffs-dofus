@@ -317,6 +317,12 @@ details p,details li{color:var(--mute)}
   <div class="advise"><button id="advise">Quel élément, quel niveau ? Demander conseil (environ 1 min)</button><div id="advice"></div></div>
   <div><span class="lab">Objectif</span><div class="chips" id="goals" role="group" aria-label="Objectif"></div></div>
   <div id="minresw"><span class="lab">Résistances minimales en PvP (moyenne des 5 éléments, plafond 50 %)</span><div class="chips" id="minres" role="group" aria-label="Résistances minimales"></div></div>
+  <details class="minsb">
+    <summary>Stats minimales (initiative, fuite, esquives…) : <span id="minsum"></span></summary>
+    <p class="hint" style="margin:6px 0 8px">Valeurs comme en jeu : les caractéristiques comptent (Initiative = Force + Intelligence + Chance + Agilité + objets ; Fuite et Tacle = Agilité ÷ 10 + objets ; Esquives et Retraits = Sagesse ÷ 10 + objets). L'optimiseur garde au moins ces valeurs.</p>
+    <div class="adv" id="mins"></div>
+    <div class="chips" style="margin-top:8px"><button class="chip" data-mins="take">Prendre celles du stuff affiché</button><button class="chip" data-mins="none">Effacer</button></div>
+  </details>
   <div><span class="lab">Forgemagie ajoutée par le site</span><div class="chips" id="fmauto" role="group" aria-label="Forgemagie"></div>
     <p class="hint" id="fmhint" style="margin:6px 0 0"></p></div>
   <div><span class="lab">Exos (forgemagie : 1 PA, 1 PM et 1 PO au plus, un par objet)</span><div class="chips" id="exos" role="group" aria-label="Exos"></div></div>

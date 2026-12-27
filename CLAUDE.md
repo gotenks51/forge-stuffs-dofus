@@ -159,6 +159,16 @@ Vérifications déjà faites :
   chaque niveau où un objet utile devient portable, 10 essais max) ; réévalué au niveau requis ; gains ≥ 2 % affichés, seulement
   s'ils battent tous les niveaux plus bas.
   Boutons « Prendre » (charge le stuff et l'élément) et « Passer au niveau N ». Recherche rapide, pas le calcul exact.
+- Stats « comme en jeu » (DERIV / derivPart / gameStat en JS, DERIV / deriv_part / game_stat en Python) : Initiative = Force +
+  Intelligence + Chance + Agilité + objets ; Tacle et Fuite = Agilité ÷ 10 ; Esquives et Retraits PA/PM = Sagesse ÷ 10 ;
+  Prospection = 100 + Chance ÷ 10 ; Pods = 1 000 + 5 × Force (divisions arrondies vers le bas). t garde les valeurs des objets
+  (le test « objet seul » reste exact) ; l'affichage montre la valeur du jeu, et les dommages élémentaires y incluent « Dommages »
+  (comme DofusBook : 78 do Terre + 17 Dommages = 95). Objectif prospection : valeur du jeu (CP-SAT : 10 × pp + Chance).
+- Minimums de stats secondaires R.mins = {ini, fui, tac, esqPA, esqPM, retPA, retPM, pp} (valeurs du jeu) : pénalité par point
+  manquant (MIN_W) en JS/Python, contrainte exacte dans CP-SAT (c + 10 × objets ≥ 10 × min). Bouton « Prendre celles du stuff
+  affiché » (initiative, fuite, esquives). Iop 199 Terre hybride PvP, w 0,6, do pou ≥ 420, minimums du stuff DofusBook
+  (3 077 ini, 70 fuite, 68/40 esquives) : navigateur 2 288 dégâts / 5 098 PV eff., exact 2 514 / 4 871 (DofusBook 2 223 / 5 240).
+  Do pou minimum par défaut d'un hybride : autoPou = 2,1 × niveau arrondi à 10 (420 au niveau 199).
 - Les dégâts par tour des sorts sont mémorisés selon les seules stats utiles (DMG_KEYS) : JS et Python.
 
 Les 144 stuffs précalculés (presets.json) l'ont été avec le modèle générique.

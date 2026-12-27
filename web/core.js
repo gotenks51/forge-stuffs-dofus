@@ -468,13 +468,40 @@
     return { dmg, dv, elem: elem * pmf, push: push * pmf, ehp, hp, res: r * 100 };
   }
 
+  // Stats « comme en jeu » : les caractéristiques en donnent une partie (Initiative = Force + Intelligence + Chance + Agilité ;
+  // Tacle et Fuite = Agilité / 10 ; Esquives et Retraits PA/PM = Sagesse / 10 ; Prospection = 100 + Chance / 10 ;
+  // Pods = 1 000 + 5 × Force), le reste vient des objets. Mêmes formules dans reqsolve.py (DERIV).
+  const DERIV = {
+    ini: [0, [['for', 1], ['int', 1], ['cha', 1], ['agi', 1]]],
+    tac: [0, [['agi', 10]]], fui: [0, [['agi', 10]]],
+    esqPA: [0, [['sag', 10]]], esqPM: [0, [['sag', 10]]], retPA: [0, [['sag', 10]]], retPM: [0, [['sag', 10]]],
+    pp: [100, [['cha', 10]]], pod: [1000, [['for', 0.2]]],
+  };
+  const MINS = ['ini', 'fui', 'tac', 'esqPA', 'esqPM', 'retPA', 'retPM', 'pp'];
+  // part donnée par la base et les caractéristiques (division entière, arrondie vers le bas comme en jeu)
+  function derivPart(t, k) {
+    const d = DERIV[k]; if (!d) return 0;
+    let v = d[0];
+    for (const [c, q] of d[1]) v += q === 1 ? (t[c] || 0) : q < 1 ? Math.round((t[c] || 0) / q) : Math.floor((t[c] || 0) / q);
+    return v;
+  }
+  const gameStat = (t, k) => (t[k] || 0) + derivPart(t, k);
+  // minimums de stats secondaires (R.mins = {ini: 3000, fui: 60…}) : pénalité par point manquant (contrainte dans CP-SAT)
+  const MIN_W = { ini: 0.002, fui: 0.05, tac: 0.05, esqPA: 0.05, esqPM: 0.05, retPA: 0.05, retPM: 0.05, pp: 0.02 };
+  function minsPen(t, R) {
+    let p = 0;
+    if (R.mins) for (const k of MINS) if (R.mins[k]) p += Math.max(0, R.mins[k] - gameStat(t, k)) * MIN_W[k];
+    return p;
+  }
+
   // Valeur à maximiser pour une requête. refs = {dmg, ehp} pour normaliser l'équilibre.
   const resAvg = t => RES.reduce((s, k) => s + Math.min(M.RES_CAP, t[k]), 0) / 5;
   function objective(sc, t, errs, R, refs) {
     // R._soft (interne à l'optimiseur du navigateur) : pénalités adoucies pour traverser les zones interdites
     const ks = R._soft ?? 1;
     let pen = ks * (errs.length * 5 + Math.max(0, R.minpa - t.pa) * 3 + Math.max(0, R.minpm - t.pm) * 3 + Math.max(0, R.minpo - t.po) * 2
-      + Math.max(0, (R.minpou || 0) - t.doPou) * 0.01); // do pou minimum (stuff hybride)
+      + Math.max(0, (R.minpou || 0) - t.doPou) * 0.01 // do pou minimum (stuff hybride)
+      + minsPen(t, R)); // minimums d'initiative, fuite, esquives… (R.mins)
     // PvP : pas de résistance négative, et une moyenne minimale de résistances % (plafonnées à 50)
     if (R.mode === 'pvp') {
       pen += RES.reduce((s, k) => s + Math.max(0, -t[k]), 0) * 0.05;
@@ -486,7 +513,7 @@
       case 'dmg': v = sc.dv / n.dmg; break;
       case 'ehp': v = sc.ehp / n.ehp; break;
       case 'sag': v = t.sag / 500 + 0.05 * sc.dv / n.dmg; break;
-      case 'pp': v = t.pp / 300 + 0.05 * sc.dv / n.dmg; break;
+      case 'pp': v = gameStat(t, 'pp') / 300 + 0.05 * sc.dv / n.dmg; break;
       case 'pou': v = sc.push / n.dmg + 0.2 * sc.dv / n.dmg; break;
       default: v = 2 * (R.w * sc.dv / n.dmg + (1 - R.w) * sc.ehp / n.ehp);
     }
@@ -771,6 +798,6 @@
     return out;
   }
 
-  root.Core = { compareLevels, compareElements, ELEMENTS, weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, elemK, pushValue, itemLines, itemVal, fixedExo, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
+  root.Core = { DERIV, MINS, derivPart, gameStat, compareLevels, compareElements, ELEMENTS, weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, elemK, pushValue, itemLines, itemVal, fixedExo, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

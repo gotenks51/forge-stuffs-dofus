@@ -22,9 +22,11 @@ let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.6, minpa: 11, minpm: 6, minpo: -6, minpou: 300,  minres: 20, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.6, minpa: 11, minpm: 6, minpo: -6, minpou: 320, mins: {}, minres: 20, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
-const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, +R.cells ? R.minpou || 0 : 0, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0, R.ov || {}, !!R.mine]);
+// do pou minimum par défaut d'un stuff hybride : ≈ 2,1 par niveau (420 au niveau 199, comme les stuffs hybrides joués)
+const autoPou = lv => Math.round(lv * 2.1 / 10) * 10;
+const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, +R.cells ? R.minpou || 0 : 0, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0, R.ov || {}, !!R.mine, R.mins || {}]);
 const refs = () => refsBySig[sig(S.req)];
 
 let ROWS = 46, IMGV = ''; // IMGV : version des planches d'icônes (une ancienne planche gardée par le navigateur décalerait tout)
@@ -76,6 +78,10 @@ function renderReq() {
     ? "Chaque objet est compté au jet maximum (on le forgemage jusque-là) et l'optimiseur place jusqu'à 1 exo PA, 1 exo PM et 1 exo PO. Les overmax et autres lignes ajoutées dépendent de la chance en forgemagie : entre ceux que tu as vraiment sur tes objets (Stuff > touche un objet)."
     : "Les overmax et lignes ajoutées que tu as vraiment se règlent objet par objet : Stuff > touche un objet.";
   $('minpou').value = R.minpou || 0; $('minpouw').hidden = !+R.cells;
+  const mins = R.mins || {};
+  $('mins').innerHTML = C.MINS.map(k => `<label><span>${si(k)} ${esc(SHORT[k])}</span><input type="number" inputmode="numeric" min="0" max="${k === 'ini' ? 20000 : 500}" step="${k === 'ini' ? 100 : 5}" data-min="${k}" value="${mins[k] || ''}" placeholder="—"></label>`).join('');
+  const nMin = C.MINS.filter(k => mins[k]).length;
+  $('minsum').textContent = nMin ? `${nMin} minimum${nMin > 1 ? 's' : ''} demandé${nMin > 1 ? 's' : ''}` : 'aucun';
   $('rare').checked = R.rare;
   $('mine').checked = !!R.mine;
   $('minresw').hidden = R.mode !== 'pvp';
@@ -126,6 +132,11 @@ function exoBadge(it, ev) {
   const x = exoOf(it, ev);
   return x.length ? `<span class="exb" title="Exo ${x[0].toUpperCase()} (forgemagie)">${x[0].toUpperCase()}</span>` : '';
 }
+// valeur affichée comme en jeu : part des caractéristiques (initiative, fuite, esquives…) et Dommages ajoutés à chaque élément
+const ELDO = new Set(['doN', 'doT', 'doF', 'doE', 'doA']);
+const shown = (k, t) => k === '_hp' ? t._hp : ELDO.has(k) ? (t[k] || 0) + (t.do || 0) : C.gameStat(t, k);
+const DERIV_TXT = { ini: ['Force + Intelligence + Chance + Agilité', t => t.for + t.int + t.cha + t.agi], tac: ['Agilité ÷ 10'], fui: ['Agilité ÷ 10'],
+  esqPA: ['Sagesse ÷ 10'], esqPM: ['Sagesse ÷ 10'], retPA: ['Sagesse ÷ 10'], retPM: ['Sagesse ÷ 10'], pp: ['Base 100 + Chance ÷ 10'], pod: ['Base 1 000 + 5 × Force'] };
 function breakdown(k, ev) {
   const R = S.req, rows = [], t = ev.t;
   if (k === '_hp') {
@@ -146,7 +157,9 @@ function breakdown(k, ev) {
   for (const [sid, c] of Object.entries(t._sets)) for (const [code, v] of (DB.sets[sid].b[String(c)] || [])) if (code === k) rows.push([`Bonus ${DB.sets[sid].n} (${c} objets)`, v]);
   if (ev.exo && ev.exo[k]) rows.push([`Exo ${k.toUpperCase()} (forgemagie)${ev.carry[k] ? ' sur ' + BY[ev.carry[k]].n : ''}${R.exos === 'main' ? ', réglé à la main' : ''}`, 1]);
   if (t._over && t._over[k]) rows.push([`Plafond du jeu : ${C.CAP[k]} ${k.toUpperCase()} au maximum`, -t._over[k]]);
-  return [rows, t[k]];
+  if (DERIV_TXT[k]) { const d = C.derivPart(t, k); if (d) rows.unshift([`Caractéristiques : ${DERIV_TXT[k][0]}`, d]); }
+  if (ELDO.has(k) && t.do) rows.push(['Dommages (comptent pour chaque élément)', t.do]);
+  return [rows, shown(k, t)];
 }
 function srcHtml(k, ev) {
   const [rows, tot] = breakdown(k, ev);
@@ -154,7 +167,7 @@ function srcHtml(k, ev) {
 }
 function statRow(k, ev) {
   if (!k) return '<span></span>';
-  const v = k === '_hp' ? ev.t._hp : ev.t[k] || 0;
+  const v = shown(k, ev.t);
   const on = ev.exo && ev.exo[k];
   const xo = XO[k] ? `<button class="xo ${on ? 'on' : ''}" data-xo="${k}" aria-label="Exo ${k.toUpperCase()} : ${on ? 'oui' : 'non'}. Touche pour le régler à la main." title="Exo ${k.toUpperCase()} (forgemagie)">${on ? '+1' : '+0'}</button>` : '';
   return `<div style="display:flex;align-items:center;gap:4px"><button class="sr ${v ? '' : 'zero'}" data-stat="${k}" aria-expanded="${openStat === k}" style="flex:1">
@@ -238,6 +251,7 @@ function render() {
   if (t.pm < R.minpm) extra.push(`PM ${t.pm} sous le minimum demandé (${R.minpm})`);
   if (t.po < R.minpo) extra.push(`Portée ${t.po} sous le minimum demandé (${R.minpo})`);
   if (+R.cells && t.doPou < (R.minpou || 0)) extra.push(`Do pou ${t.doPou} sous le minimum demandé (${R.minpou})`);
+  for (const k of C.MINS) if (R.mins && R.mins[k] && C.gameStat(t, k) < R.mins[k]) extra.push(`${LABEL[k]} ${fmt(C.gameStat(t, k))} sous le minimum demandé (${fmt(R.mins[k])})`);
   if (R.mode === 'pvp' && C.resAvg(t) < (R.minres || 0)) extra.push(`Résistances moyennes ${fmt(C.resAvg(t))} % sous le minimum demandé (${R.minres} %)`);
   const left = C.pointsLeft(R);
   if (left < 0) extra.push(`${fmt(-left)} points de caractéristique dépensés en trop`);
@@ -690,12 +704,20 @@ function bind() {
     else if (d.mode) { R.mode = d.mode; renderReq(); render(); }
     else if (d.advel && ADV) { const r = ADV.rows.find(x => x.el === d.advel); push(); R.elements = [r.el]; S.eq = { ...(R.goal === 'dmg' ? r.dEq : r.bEq) }; S.name = reqLabel(R); renderReq(); render(); setTab('stuff'); setStatus(`Stuff ${r.el} chargé : touche « Améliorer ce stuff » pour l'affiner.`); }
     else if (d.advlv && ADV) { const l = ADV.lv.find(x => x.need === +d.advlv); push(); R.level = l.need; R.elements = [ADV.best.el]; S.eq = { ...l.eq }; S.name = reqLabel(R); renderReq(); render(); setTab('stuff'); setStatus(`Niveau ${l.need} : stuff chargé, touche « Améliorer ce stuff » pour l'affiner.`); }
+    else if (d.mins) {
+      if (d.mins === 'none') R.mins = {};
+      else { // les stats PvP du stuff affiché deviennent des minimums (par ex. après avoir importé un stuff DofusBook)
+        const ev = evaluate(S.eq); R.mins = {};
+        for (const k of ['ini', 'fui', 'esqPA', 'esqPM']) { const v = C.gameStat(ev.t, k); if (v > 0) R.mins[k] = v; }
+      }
+      renderReq(); render(); setStatus(d.mins === 'none' ? 'Minimums effacés.' : 'Initiative, fuite et esquives de ce stuff fixées comme minimums : relance une optimisation pour trouver mieux avec au moins autant.');
+    }
     else if (d.minres != null) { R.minres = +d.minres; renderReq(); render(); setStatus('Résistances minimales changées : relance une optimisation.'); }
     else if (d.el) { const i = R.elements.indexOf(d.el); if (i >= 0 && R.elements.length > 1) R.elements.splice(i, 1); else if (i < 0) R.elements.push(d.el); renderReq(); render(); }
     else if (d.push != null) {
       R.cells = +d.push;
       // hybride : par défaut environ 2 do pou par niveau (≈ 400 au niveau 200, comme les stuffs hybrides courants)
-      if (R.cells === 4) R.minpou = Math.round(R.level * 2 / 10) * 10;
+      if (R.cells === 4) R.minpou = autoPou(R.level);
       else if (R.cells === 8) R.minpou = R.minpou || 0;
       renderReq(); render();
     }
@@ -723,9 +745,10 @@ function bind() {
     else if (d.load) { const s = saved.find(x => x.key === d.load); if (s) { push(); S.eq = { ...s.eq }; if (s.req) S.req = Object.assign(defReq(), s.req); S.name = s.name; renderReq(); render(); setTab('stuff'); } }
     else if (d.del) delBuild(d.del);
   });
-  $('lvl').onchange = () => { S.req.level = Math.max(1, Math.min(200, +$('lvl').value || 150)); renderReq(); render(); };
+  const setLevel = lv => { const R = S.req; if (+R.cells === 4 && R.minpou === autoPou(R.level)) R.minpou = autoPou(lv); R.level = lv; renderReq(); render(); };
+  $('lvl').onchange = () => setLevel(Math.max(1, Math.min(200, +$('lvl').value || 150)));
   $('lvlr').oninput = () => { $('lvl').value = $('lvlr').value; };
-  $('lvlr').onchange = () => { S.req.level = +$('lvlr').value; renderReq(); render(); };
+  $('lvlr').onchange = () => setLevel(+$('lvlr').value);
   for (const k of ['minpa', 'minpm', 'minpo', 'minpou']) $(k).onchange = () => { S.req[k] = +$(k).value; render(); };
   $('w').onchange = () => { S.req.w = +$('w').value; render(); };
   $('roll').onchange = () => { S.req.roll = $('roll').value; render(); };
@@ -746,6 +769,7 @@ function bind() {
     const el = e.target, R = S.req;
     if (el.dataset.parcho) { R.parcho = R.parcho || Object.fromEntries(C.CARACS.map(k => [k, C.parchoOf(R, k)])); R.parcho[el.dataset.parcho] = Math.max(0, Math.min(100, Math.floor(+el.value || 0))); render(); }
     else if (el.dataset.tgt) { R.tgt = { ...(R.tgt || { res: 0, fix: 0 }), [el.dataset.tgt]: Math.max(-500, Math.min(500, Math.round(+el.value || 0))) }; render(); }
+    else if (el.dataset.min) { R.mins = { ...(R.mins || {}) }; const v = Math.max(0, Math.floor(+el.value || 0)); if (v) R.mins[el.dataset.min] = v; else delete R.mins[el.dataset.min]; renderReq(); render(); setStatus('Minimum changé : relance une optimisation.'); }
     else if (el.dataset.base) { R.base = R.base || C.autoBase(R); R.base[el.dataset.base] = Math.max(0, Math.floor(+el.value || 0)); render(); }
     else if (el.dataset.ovx && S.eq[picking]) { setOv(S.eq[picking], 'x', el.value || null); render(); setStatus(el.value ? `Exo ${el.value.toUpperCase()} noté sur ton exemplaire : il compte toujours, même en « Sans exo ».` : 'Exo retiré de ton exemplaire.'); }
     else if (el.dataset.ovk && S.eq[picking]) { setOv(S.eq[picking], el.dataset.ovk, Math.max(-9999, Math.min(9999, Math.trunc(+el.value || 0)))); render(); setStatus('Jet mis à jour : les totaux en tiennent compte.'); }
@@ -778,7 +802,8 @@ async function start(data) {
   S = Object.assign(defaults(), data && data.S ? data.S : {});
   S.req = Object.assign(defReq(), S.req || {});
   if (!S.req.ov) S.req.ov = {}; // anciennes sauvegardes
-  if (S.req.minpou == null) S.req.minpou = +S.req.cells === 4 ? Math.round(S.req.level * 2 / 10) * 10 : 0;
+  if (S.req.minpou == null) S.req.minpou = +S.req.cells === 4 ? autoPou(S.req.level) : 0;
+  if (!S.req.mins) S.req.mins = {};
   if (!S.req.exos) { S.req.exos = 'auto'; S.req.xpa = S.req.xpm = S.req.xpo = 0; } // anciennes sauvegardes
   if (!S.req.rollV) { S.req.roll = 'good'; S.req.rollV = 1; } // jets réalistes par défaut
   if (S.req.minres == null) S.req.minres = 20; // PvP : résistances minimales par défaut
