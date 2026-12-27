@@ -22,9 +22,9 @@ let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, minres: 20, exos: 'auto', roll: 'good', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 } });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, minres: 20, exos: 'auto', roll: 'good', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
-const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0]);
+const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0, R.ov || {}, !!R.mine]);
 const refs = () => refsBySig[sig(S.req)];
 
 let ROWS = 46, IMGV = ''; // IMGV : version des planches d'icônes (une ancienne planche gardée par le navigateur décalerait tout)
@@ -68,6 +68,7 @@ function renderReq() {
   $('goals').innerHTML = GOALS.map(([k, n, ic]) => `<button class="chip" data-goal="${k}" aria-pressed="${R.goal === k}"><img src="img/stats/${ic}.png" alt="">${n}</button>`).join('');
   for (const k of ['minpa', 'minpm', 'minpo', 'w', 'roll']) $(k).value = R[k];
   $('rare').checked = R.rare;
+  $('mine').checked = !!R.mine;
   $('minresw').hidden = R.mode !== 'pvp';
   $('minres').innerHTML = [0, 10, 20, 30].map(v => `<button class="chip" data-minres="${v}" aria-pressed="${(R.minres || 0) === v}">${v ? v + ' %' : 'Aucune'}</button>`).join('');
   $('exos').innerHTML = EXOS.map(([k, n]) => `<button class="chip" data-exos="${k}" aria-pressed="${(R.exos || 'auto') === k}">${n}</button>`).join('');
@@ -108,8 +109,9 @@ function slotBtn(key, ev, area) {
   const it = BY[S.eq[key]];
   const bad = it && ((it.cond && !C.condOk(it.cond, ev.t)) || it.lvl > S.req.level);
   return `<button class="slot ${bad ? 'bad' : ''}" style="grid-area:${area}" data-slot="${key}"${it ? ` data-tip="${it.id}"` : ''} aria-pressed="${picking === key && sheetOpen()}" aria-label="${esc(label)}${it ? ' : ' + esc(it.n) : ' (vide)'}" title="${esc(it ? it.n : label)}">
-    ${it ? icon(it, 56) + `<span class="lv">${it.lvl}</span>` + exoBadge(it, ev) : icon(GHOST[type], 56, 'ghost')}</button>`;
+    ${it ? icon(it, 56) + `<span class="lv">${it.lvl}</span>` + exoBadge(it, ev) + (hasOv(it) ? '<span class="fmb" title="Ton exemplaire : jets ou forgemagie réglés">FM</span>' : '') : icon(GHOST[type], 56, 'ghost')}</button>`;
 }
+const hasOv = it => !!(S.req.ov && S.req.ov[it.id] && Object.keys(S.req.ov[it.id]).length);
 const exoOf = (it, ev) => C.EXO.filter(k => ev.exo && ev.exo[k] && ev.carry && ev.carry[k] === it.id);
 function exoBadge(it, ev) {
   const x = exoOf(it, ev);
@@ -128,7 +130,10 @@ function breakdown(k, ev) {
     const v = C.pointsBase(R)[k];
     if (v) rows.push([`Points de caractéristique (${fmt(C.statCost(k, v))} points${R.base ? '' : ', répartition auto'})`, v]);
   }
-  for (const it of ev.its) for (const e of it.fx) if (e[0] === k) rows.push([it.n, e[2] === e[1] || R.roll !== 'avg' ? e[2] : Math.round((e[1] + e[2]) / 2)]);
+  for (const it of ev.its) {
+    const ov = R.ov && R.ov[it.id], added = ov && k in ov && !it.fx.some(e => e[0] === k);
+    for (const [s2, v] of C.itemLines(it, R)) if (s2 === k) rows.push([it.n + (added ? ' (forgemagie)' : ov && k in ov ? ' (ton jet)' : ''), v]);
+  }
   for (const [sid, c] of Object.entries(t._sets)) for (const [code, v] of (DB.sets[sid].b[String(c)] || [])) if (code === k) rows.push([`Bonus ${DB.sets[sid].n} (${c} objets)`, v]);
   if (ev.exo && ev.exo[k]) rows.push([`Exo ${k.toUpperCase()} (forgemagie)${ev.carry[k] ? ' sur ' + BY[ev.carry[k]].n : ''}${R.exos === 'main' ? ', réglé à la main' : ''}`, 1]);
   if (t._over && t._over[k]) rows.push([`Plafond du jeu : ${C.CAP[k]} ${k.toUpperCase()} au maximum`, -t._over[k]]);
@@ -189,11 +194,12 @@ function render() {
       <div class="els">${els.map(e => `<img src="img/stats/${ELS.find(x => x[0] === e)[1]}.png" alt="${e}" title="${e}">`).join('')}${+R.cells ? '<img src="img/stats/dmgPoussee.png" alt="Do pou" title="Dommages de poussée">' : ''}</div></div>`
     + slotBtn(dofus[0], ev, '5/3') + dofus.slice(1).map((k, i) => slotBtn(k, ev, `6/${i + 1}`)).join('');
   // exos proposés : à forgemager en jeu ; on montre aussi les PA/PM/PO sans eux
-  const xs = C.EXO.filter(k => ev.exo && ev.exo[k]);
+  const owned = k => ev.carry[k] && BY[ev.carry[k]] && C.fixedExo(BY[ev.carry[k]], R) === k; // déjà sur ton exemplaire
+  const xs = C.EXO.filter(k => ev.exo && ev.exo[k] && !owned(k));
   const note = $('exonote');
   note.hidden = !xs.length;
   if (xs.length) {
-    const t0 = C.totals(DB, items(), R, { pa: 0, pm: 0, po: 0 });
+    const t0 = C.totals(DB, items(), R, Object.fromEntries(C.EXO.map(k => [k, owned(k) ? 1 : 0])));
     const on = xs.map(k => `1 ${LABEL[k] || k}${ev.carry[k] && BY[ev.carry[k]] ? ' sur ' + esc(BY[ev.carry[k]].n) : ''}`).join(', ');
     note.innerHTML = `<b>Exos à forgemager :</b> ${on}. Les totaux les comptent. `
       + `Sans ces exos : <b>${t0.pa} PA, ${t0.pm} PM, ${t0.po} PO</b>`
@@ -205,7 +211,7 @@ function render() {
       : R.goal === 'sag' ? `<div class="hi"><span>${si('sag')}Sagesse</span><strong>${fmt(t.sag)}</strong></div>`
       : R.goal === 'pp' ? `<div class="hi"><span>${si('pp')}Prospection</span><strong>${fmt(t.pp)}</strong></div>`
       : `<div class="hi"><span>Objectif</span><strong style="font-size:17px">${esc(goalLab)}</strong></div>`}
-    <div><span>${si('do')}Dégâts / tour${R.mode === 'pvp' ? ` <em title="En PvP, l'adversaire a ${C.M.PVP_RES} % de résistances : elles réduisent les dégâts des sorts, pas la poussée.">(cible ${C.M.PVP_RES} % rés.)</em>` : ''}</span><strong>${fmt(sc.dmg)}</strong></div>
+    <div title="${R.mode === 'pvp' ? `En PvP, l'adversaire a ${C.M.PVP_RES} % de résistances : elles réduisent les dégâts des sorts, pas la poussée.` : ''}"><span>${si('do')}Dégâts / tour</span><strong>${fmt(sc.dmg)}</strong></div>
     <div><span>${si('vit')}PV effectifs</span><strong>${fmt(sc.ehp)}</strong></div>`;
   const pe = sc.dmg ? sc.elem / sc.dmg * 100 : 0;
   $('split').innerHTML = `<div style="font-size:13px;color:var(--mute)">Dégâts estimés${R.mode === 'pvp' ? ` contre un adversaire à ${C.M.PVP_RES} % de rés.` : ''} : ${C.classSpells(R) ? 'sorts' : 'élément (modèle générique)'} ${fmt(sc.elem)} · poussée ${fmt(sc.push)}${ev.known ? '' : ' · lance une optimisation pour obtenir le score'}</div>
@@ -332,12 +338,13 @@ function fxHtml(it) {
 // ---------- fiche objet (survol sur PC, dans le sélecteur sur téléphone) ----------
 const EL_NAME = { N: 'Neutre', T: 'Terre', F: 'Feu', E: 'Eau', A: 'Air' };
 let LAST_EV = null;
-function itemCard(it, ev, bare = false) {
+function itemCard(it, ev, bare = false, edit = false) {
   const R = S.req, t = ev.t, worn = Object.values(S.eq).includes(it.id);
-  const used = e => R.roll === 'avg' ? Math.round((e[1] + e[2]) / 2) : e[2];
-  const fx = it.fx.filter(e => e[1] || e[2]).map(e => {
-    const v = used(e), span = e[1] !== e[2];
-    return `<li class="${v < 0 ? 'neg' : ''}">${si(e[0])}<span>${fmt(v)} ${esc(LABEL[e[0]] || e[0])}</span>${span ? `<em title="Jet de l'objet (le calcul prend ${R.roll === 'avg' ? 'le jet moyen' : 'le jet parfait'})">${fmt(e[1])} à ${fmt(e[2])}</em>` : ''}</li>`;
+  const ov = (R.ov && R.ov[it.id]) || {}, lines = C.itemLines(it, R);
+  const rollName = R.roll === 'avg' ? 'jet moyen' : R.roll === 'good' ? 'bon jet (80 %)' : 'jet parfait';
+  const fx = edit ? fmEditor(it, ov, lines) : lines.filter(([, v], i) => v || it.fx[i]?.[1] || it.fx[i]?.[2]).map(([k, v]) => {
+    const e = it.fx.find(x => x[0] === k), span = e && e[1] !== e[2], mine = k in ov;
+    return `<li class="${v < 0 ? 'neg' : ''} ${mine ? 'mine' : ''}">${si(k)}<span>${fmt(v)} ${esc(LABEL[k] || k)}</span>${!e ? '<em>forgemagie</em>' : mine ? `<em>ton jet (${fmt(e[1])} à ${fmt(e[2])})</em>` : span ? `<em title="Le calcul prend le ${rollName}">${fmt(e[1])} à ${fmt(e[2])}</em>` : ''}</li>`;
   }).join('');
   const other = (it.other || []).map(x => `<li class="oth">${esc(x)}</li>`).join('')
     + exoOf(it, ev).map(k => `<li class="exo">${si(k)}<span>1 ${esc(LABEL[k] || k)}</span><em>exo (forgemagie)</em></li>`).join('');
@@ -358,6 +365,33 @@ function itemCard(it, ev, bare = false) {
   }
   const head = bare ? '' : `<div class="ch">${icon(it, 52)}<div><b>${esc(it.n)}</b><span class="meta">${esc(it.t)} · niveau ${it.lvl}${it.rare ? ' · Dofus rare' : ''}</span></div></div>`;
   return `<div class="card">${head}${weapon}<ul class="cfx">${fx}${other}</ul>${cond}${lvl}${set}</div>`;
+}
+// stats qu'on peut ajouter en forgemagie (PA, PM, PO : voir les exos)
+const FM_STATS = ['vit', 'sag', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doT', 'doF', 'doE', 'doA', 'doN', 'doCri', 'doPou', 'cri', 'soin', 'invo',
+  'rT', 'rF', 'rE', 'rA', 'rN', 'fT', 'fF', 'fE', 'fA', 'fN', 'rPou', 'rCri', 'ini', 'pp', 'tac', 'fui', 'esqPA', 'esqPM', 'retPA', 'retPM', 'pod',
+  'dSort', 'dMel', 'dDist', 'dArm', 'rMel', 'rDist'];
+function fmEditor(it, ov, lines) {
+  const rows = lines.filter(([k]) => !C.EXO.includes(k)).map(([k, v]) => {
+    const e = it.fx.find(x => x[0] === k);
+    const note = !e ? '<button class="fmx" data-ovdel="' + k + '" aria-label="Retirer cette ligne">✕</button>'
+      : `<em>${e[1] === e[2] ? 'fixe' : `${fmt(e[1])} à ${fmt(e[2])}`}${k in ov ? ' · <button class="fmr" data-ovdel="' + k + '">jet par défaut</button>' : ''}</em>`;
+    return `<li class="fme ${k in ov ? 'mine' : ''}">${si(k)}<input type="number" inputmode="numeric" data-ovk="${k}" value="${v}" aria-label="${esc(LABEL[k] || k)}"><span>${esc(LABEL[k] || k)}${!e ? ' <b class="fmt">FM</b>' : ''}</span>${note}</li>`;
+  }).join('') + lines.filter(([k]) => C.EXO.includes(k)).map(([k, v]) => `<li>${si(k)}<span>${fmt(v)} ${esc(LABEL[k])}</span><em>fixe</em></li>`).join('');
+  const xo = C.EXO.filter(k => C.canExo(it, k));
+  const exoRow = xo.length ? `<li class="fma"><span style="flex:1 1 100%;font-size:12.5px;color:var(--mute)">Exo déjà sur ton exemplaire (acheté exo, par exemple) :</span>
+    <select data-ovx="1" aria-label="Exo de ton exemplaire"><option value="">Aucun</option>${xo.map(k => `<option value="${k}" ${ov.x === k ? 'selected' : ''}>Exo ${k.toUpperCase()}</option>`).join('')}</select></li>` : '';
+  const have = new Set(lines.map(l => l[0]));
+  const opts = FM_STATS.filter(k => !have.has(k)).map(k => `<option value="${k}">${esc(LABEL[k] || k)}</option>`).join('');
+  return rows + exoRow + `<li class="fma"><select id="ovaddk" aria-label="Stat à ajouter">${opts}</select><input id="ovaddv" type="number" inputmode="numeric" placeholder="valeur" aria-label="Valeur à ajouter"><button data-ovadd="1">Ajouter</button></li>
+    <li class="fmh">Tape le jet exact de ton objet, ou ajoute une ligne de forgemagie (ex. 350 Vitalité). Le site recalcule tout, et l'optimiseur prend ton exemplaire en compte.${Object.keys(ov).length ? ' <button class="fmr" data-ovreset="1">Tout remettre par défaut</button>' : ''}</li>`;
+}
+function setOv(id, k, v) {
+  const R = S.req; R.ov = R.ov || {};
+  const o = R.ov[id] = R.ov[id] || {};
+  if (v === null) delete o[k]; else o[k] = v;
+  const it = BY[id], e = it && it.fx.find(x => x[0] === k);
+  if (e && v !== null && v === C.itemVal(e, R.roll)) delete o[k]; // jet identique au jet par défaut : rien à retenir
+  if (!Object.keys(o).length) delete R.ov[id];
 }
 function showTip(el) {
   const it = BY[+el.dataset.tip], tip = $('tip');
@@ -387,7 +421,7 @@ function renderPicker(base) {
   $('pslot').textContent = SLOT[picking][2];
   const ci = BY[S.eq[picking]];
   $('cur').innerHTML = ci ? `<div class="curh">${icon(ci, 44)}<span style="flex:1"><b>${esc(ci.n)}</b><br><span style="color:var(--mute);font-size:12px">Équipé · niv. ${ci.lvl}</span></span><button data-unequip="1">Retirer</button></div>
-    <details class="curd" open><summary>Fiche de l'objet</summary>${itemCard(ci, base, true)}</details>`
+    <details class="curd" open><summary>Ton exemplaire : jets et forgemagie</summary>${itemCard(ci, base, true, true)}</details>`
     : `<span style="color:var(--mute)">Emplacement vide. Les objets sont classés selon ce qu'ils apportent à ta demande.</span>`;
   const q = norm($('q').value.trim());
   let list = candidates(picking);
@@ -599,6 +633,16 @@ function bind() {
   document.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || busy && !b.dataset.slot && !b.dataset.tab) return;
     const R = S.req, d = b.dataset;
+    if (d.ovdel || d.ovadd || d.ovreset) {
+      const id = S.eq[picking];
+      if (id) {
+        if (d.ovdel) setOv(id, d.ovdel, null);
+        else if (d.ovreset) delete S.req.ov[id];
+        else { const k = $('ovaddk').value, v = Math.trunc(+$('ovaddv').value || 0); if (k && v) setOv(id, k, v); }
+        render(); setStatus('Exemplaire mis à jour : les totaux en tiennent compte.');
+      }
+      return;
+    }
     if (d.tab) setTab(d.tab);
     else if (d.pkind) { petKind = d.pkind; render(); $('plist').scrollTop = 0; }
     else if (d.xo) { // passe en réglage manuel en partant des exos actuels, puis bascule celui-ci
@@ -649,6 +693,7 @@ function bind() {
   $('w').onchange = () => { S.req.w = +$('w').value; render(); };
   $('roll').onchange = () => { S.req.roll = $('roll').value; render(); };
   $('rare').onchange = () => { S.req.rare = $('rare').checked; render(); };
+  $('mine').onchange = () => { S.req.mine = $('mine').checked; render(); setStatus(S.req.mine ? "L'optimiseur ne prendra que tes exemplaires, là où tu en as entré." : 'Tous les objets sont de nouveau possibles.'); };
   $('opt').onclick = () => runOpt(false);
   $('improve').onclick = () => runOpt(true);
   $('advise').onclick = runAdvice;
@@ -665,6 +710,8 @@ function bind() {
     if (el.dataset.parcho) { R.parcho = R.parcho || Object.fromEntries(C.CARACS.map(k => [k, C.parchoOf(R, k)])); R.parcho[el.dataset.parcho] = Math.max(0, Math.min(100, Math.floor(+el.value || 0))); render(); }
     else if (el.dataset.tgt) { R.tgt = { ...(R.tgt || { res: 0, fix: 0 }), [el.dataset.tgt]: Math.max(-500, Math.min(500, Math.round(+el.value || 0))) }; render(); }
     else if (el.dataset.base) { R.base = R.base || C.autoBase(R); R.base[el.dataset.base] = Math.max(0, Math.floor(+el.value || 0)); render(); }
+    else if (el.dataset.ovx && S.eq[picking]) { setOv(S.eq[picking], 'x', el.value || null); render(); setStatus(el.value ? `Exo ${el.value.toUpperCase()} noté sur ton exemplaire : il compte toujours, même en « Sans exo ».` : 'Exo retiré de ton exemplaire.'); }
+    else if (el.dataset.ovk && S.eq[picking]) { setOv(S.eq[picking], el.dataset.ovk, Math.max(-9999, Math.min(9999, Math.trunc(+el.value || 0)))); render(); setStatus('Jet mis à jour : les totaux en tiennent compte.'); }
   });
   $('q').oninput = () => render();
   $('sort').onchange = () => render();
@@ -693,6 +740,7 @@ async function start(data) {
   if (!(data && data.S)) { try { const c = JSON.parse(localStorage.getItem('forge-current') || 'null'); if (c && c.S) data = c; } catch (e) { } }
   S = Object.assign(defaults(), data && data.S ? data.S : {});
   S.req = Object.assign(defReq(), S.req || {});
+  if (!S.req.ov) S.req.ov = {}; // anciennes sauvegardes
   if (!S.req.exos) { S.req.exos = 'auto'; S.req.xpa = S.req.xpm = S.req.xpo = 0; } // anciennes sauvegardes
   if (!S.req.rollV) { S.req.roll = 'good'; S.req.rollV = 1; } // jets réalistes par défaut
   if (S.req.minres == null) S.req.minres = 20; // PvP : résistances minimales par défaut

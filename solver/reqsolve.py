@@ -96,13 +96,49 @@ EXO_SETS = [dict(pa=a, pm=b, po=c) for a, b, c in
             ((1, 1, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1), (1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, 0))]
 
 
+def item_lines(it, R):
+    """Lignes d'un objet : jets (R['roll']) puis l'exemplaire de l'utilisateur R['ov'][id] = {stat: valeur}
+    (jet réglé ou ligne ajoutée en forgemagie) ; PA, PM et PO restent aux exos. Même code que itemLines en JS."""
+    ov = (R.get('ov') or {}).get(str(it['id']))
+    if not ov:
+        return [(e[0], ival(e, R['roll'])) for e in it['fx']]
+    out, seen = [], set()
+    for e in it['fx']:
+        k = e[0]
+        if k in ov and k not in EXO:
+            if k not in seen:
+                out.append((k, int(float(ov[k] or 0))))
+                seen.add(k)
+        else:
+            out.append((k, ival(e, R['roll'])))
+    for k, v in ov.items():
+        if k != 'x' and k not in seen and k not in EXO and not any(e[0] == k for e in it['fx']):
+            out.append((k, int(float(v or 0))))
+    return out
+
+
 def can_exo(it, k):
     return it['slot'] in FORGE and not any(e[0] == k for e in it['fx'])
 
 
-def exo_assign(ids, want):
-    need = [k for k in EXO if want.get(k)]
+def fixed_exo(it, R):
+    """Exo déjà présent sur l'exemplaire de l'utilisateur (R['ov'][id]['x']) ; même règle que fixedExo en JS."""
+    o = (R.get('ov') or {}).get(str(it['id'])) if R else None
+    k = o.get('x') if o else None
+    return k if k in EXO and can_exo(it, k) else None
+
+
+def exo_assign(ids, want, R=None):
     out, used = {}, set()
+    for i in ids:
+        k = fixed_exo(ITEMS[i], R)
+        if k and want.get(k) and k not in out:
+            out[k] = i
+            used.add(i)
+    for i in ids:
+        if fixed_exo(ITEMS[i], R):
+            used.add(i)
+    need = [k for k in EXO if want.get(k) and k not in out]
 
     def go(j):
         if j == len(need):
@@ -149,12 +185,33 @@ def cond_pa_pm(n):
 
 def exo_candidates(ids, R):
     mode = R.get('exos') or 'auto'
+    F = dict(NOEXO)
+    free = []
+    for i in ids:
+        k = fixed_exo(ITEMS[i], R)
+        if k:
+            F[k] = 1
+        else:
+            free.append(i)
+
+    def or_f(x):
+        return {k: x[k] | F[k] for k in EXO}
     if mode == 'none':
-        return [NOEXO]
+        return [F]
     if mode == 'main':
-        return [dict(pa=1 if R.get('xpa') else 0, pm=1 if R.get('xpm') else 0, po=1 if R.get('xpo') else 0)]
-    masks = [exo_mask(ITEMS[i]) for i in ids]
-    return [x for x in EXO_SETS if exo_feasible(masks, x)]
+        return [or_f(dict(pa=1 if R.get('xpa') else 0, pm=1 if R.get('xpm') else 0, po=1 if R.get('xpo') else 0))]
+    masks = [exo_mask(ITEMS[i]) for i in free]
+    out, seen = [], set()
+    for x in EXO_SETS:
+        y = {k: 0 if F[k] else x[k] for k in EXO}
+        if not exo_feasible(masks, y):
+            continue
+        z = or_f(y)
+        key = z['pa'] + 2 * z['pm'] + 4 * z['po']
+        if key not in seen:
+            seen.add(key)
+            out.append(z)
+    return out
 
 
 def totals(ids, R, exo=NOEXO):
@@ -162,8 +219,8 @@ def totals(ids, R, exo=NOEXO):
     its = [ITEMS[i] for i in ids]
     t['_wid'] = 0
     for it in its:
-        for e in it['fx']:
-            t[e[0]] = t.get(e[0], 0) + ival(e, R['roll'])
+        for k, v in item_lines(it, R):
+            t[k] = t.get(k, 0) + v
         if it['slot'] == 'weapon':
             t['_wid'] = it['id']
     cnt = {}
@@ -216,7 +273,7 @@ def usable(n):
 def errors(ids, t, R):
     errs, by = [], {}
     ex = t.get('_exo') or NOEXO
-    if any(ex.get(k) for k in EXO) and exo_assign(ids, ex) is None:
+    if any(ex.get(k) for k in EXO) and exo_assign(ids, ex, R) is None:
         errs.append('exos')
     for i in ids:
         it = ITEMS[i]
@@ -458,8 +515,8 @@ def objective(ids, R, goal, refs, fast=False):
     # exos inutiles retirés (auto) : gardés seulement s'ils améliorent le score (même code que evalStuff en JS)
     if not fast and (R.get('exos') or 'auto') == 'auto':
         for k in EXO:
-            if not best[2]['_exo'][k]:
-                continue
+            if not best[2]['_exo'][k] or any(fixed_exo(ITEMS[i], R) == k for i in ids):
+                continue   # l'exo d'un exemplaire reste
             exo = dict(best[2]['_exo'], **{k: 0})
             r = objective1(ids, R, goal, refs, exo)
             if r[0] >= best[0] - 1e-12:
@@ -505,6 +562,11 @@ def pool(R):
         if not usable(it.get('cond')) or (not it['fx'] and it['slot'] != 'dofus'):
             continue
         out.append(it)
+    # « seulement mes exemplaires » : là où l'utilisateur en a entré, on ne prend qu'eux (comme pool en JS)
+    ov = R.get('ov') or {}
+    if R.get('mine') and ov:
+        mine_slots = {it['slot'] for it in out if ov.get(str(it['id']))}
+        out = [it for it in out if it['slot'] not in mine_slots or ov.get(str(it['id']))]
     return out
 
 
@@ -521,10 +583,9 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
     b = base(R)
     ex = {k: [] for k in DB['stats']}
     for it in P:
-        for e in it['fx']:
-            v = ival(e, R['roll'])
-            if v:
-                ex[e[0]].append((v, x[it['id']]))
+        for k, v in item_lines(it, R):
+            if v and k in ex:
+                ex[k].append((v, x[it['id']]))
     sbt = []
     for sid, s in SETS.items():
         mem = [i for i in s['items'] if i in x]
@@ -547,10 +608,28 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
         e = {k: m.NewBoolVar('') for k in EXO}
     else:
         e = {k: (1 if mode == 'main' and R.get('x' + k) else 0) for k in EXO}
+    # exos déjà sur les exemplaires de l'utilisateur : comptés si l'objet est porté (un seul par type compte) ;
+    # ces objets ne portent pas d'autre exo
+    fixed = {it['id']: fixed_exo(it, R) for it in P if fixed_exo(it, R)}
     for n in range(1, 8):
         S = [k for j, k in enumerate(EXO) if n >> j & 1]
-        el = [x[it['id']] for it in P if any(can_exo(it, k) for k in S)]
+        el = [x[it['id']] for it in P if it['id'] not in fixed and any(can_exo(it, k) for k in S)]
         m.Add(sum(e[k] for k in S) <= sum(el))
+    for k in EXO:
+        fk = [x[i] for i, kk in fixed.items() if kk == k]
+        if fk:
+            c = m.NewBoolVar('')
+            for v in fk:
+                m.Add(c >= v)
+            if isinstance(e[k], int):
+                if e[k]:
+                    m.Add(c == 1)
+                else:
+                    m.Add(c <= sum(fk))
+            else:
+                m.Add(c >= e[k])
+                m.Add(c <= e[k] + sum(fk))
+            e[k] = c
     for k in EXO:
         raw = m.NewIntVar(-200, 200, '')
         m.Add(raw == T[k] + e[k])
@@ -760,7 +839,7 @@ def solve_request(R, log=lambda s: None):
     obj, sc, t, errs = objective(ids, R, R['goal'], refs)
     return {'status': st, 'items': ids, 'names': [ITEMS[i]['n'] for i in ids], 'refs': {'dmg': refs[0], 'ehp': refs[1]},
             'score': {k: round(v, 1) for k, v in sc.items()}, 'obj': round(obj, 4), 'pa': t['pa'], 'pm': t['pm'],
-            'po': t['po'], 'exos': {k: v for k, v in (exo_assign(ids, t['_exo']) or {}).items()},
+            'po': t['po'], 'exos': {k: v for k, v in (exo_assign(ids, t['_exo'], R) or {}).items()},
             'errors': errs, 'secs': round(time.time() - t0, 1)}
 
 

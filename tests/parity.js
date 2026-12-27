@@ -45,7 +45,19 @@ for (const p of PRESETS) {
   const R = Object.assign(baseReq(), { level: p.level, elements: [p.element], cells: p.profile === 'dopou' ? 8 : 4, minpa: p.a, minpm: p.b, goal: p.mode });
   cases.push({ R, ids: p.items });
 }
-for (let i = 0; i < 600; i++) { const R = randomReq(); cases.push({ R, ids: randomStuff(R) }); }
+// exemplaires de l'utilisateur (R.ov) : jets réglés et lignes de forgemagie sur quelques objets portés
+const OVK = ['vit', 'for', 'doPou', 'doT', 'rT', 'sag', 'pui', 'pa'];
+function addOv(R, ids) {
+  if (rnd() >= 0.4 || !ids.length) return;
+  R.ov = {};
+  for (let j = 0; j < 3; j++) {
+    const id = pick(ids), o = R.ov[id] = R.ov[id] || {};
+    o[pick(OVK)] = Math.floor(rnd() * 400) - 20;
+    const it = BY[id]; if (it.fx.length) o[pick(it.fx)[0]] = Math.floor(rnd() * 120);
+    if (rnd() < 0.5) o.x = pick(['pa', 'pm', 'po']); // exo déjà sur l'exemplaire
+  }
+}
+for (let i = 0; i < 600; i++) { const R = randomReq(); const ids = randomStuff(R); addOv(R, ids); cases.push({ R, ids }); }
 
 const KEYS = ['pa', 'pm', 'po', 'vit', 'sag', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'cri', 'doPou', 'rT', 'fT', 'rCri', 'rPou'];
 const refs = { dmg: 3000, ehp: 7000 };

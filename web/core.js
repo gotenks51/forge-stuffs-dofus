@@ -70,21 +70,43 @@
   // jets : 'max' parfaits, 'good' bons jets (80 % de la fourchette, réaliste), 'avg' moyens ; arrondi 0,5 vers le haut
   const itemVal = (e, roll) => roll === 'avg' ? Math.round((e[1] + e[2]) / 2)
     : roll === 'good' ? Math.floor((2 * e[1] + 8 * e[2]) / 10 + 0.5) : e[2];
+  // lignes d'un objet : jets (R.roll), puis l'exemplaire de l'utilisateur, R.ov[id] = {stat: valeur} :
+  // valeur exacte d'une ligne de l'objet (jet réglé, overmax) ou ligne ajoutée (forgemagie).
+  // PA, PM et PO passent par les exos (règles à part) : jamais par R.ov.
+  function itemLines(it, R) {
+    const ov = R.ov && R.ov[it.id];
+    if (!ov) return it.fx.map(e => [e[0], itemVal(e, R.roll)]);
+    const out = [], seen = new Set();
+    for (const e of it.fx) {
+      const k = e[0];
+      if (k in ov && !EXO_SET.has(k)) { if (!seen.has(k)) { out.push([k, Math.trunc(+ov[k] || 0)]); seen.add(k); } }
+      else out.push([k, itemVal(e, R.roll)]);
+    }
+    for (const k in ov) if (k !== 'x' && !seen.has(k) && !EXO_SET.has(k) && !it.fx.some(e => e[0] === k)) out.push([k, Math.trunc(+ov[k] || 0)]);
+    return out;
+  }
 
   // ---------- exos (forgemagie exotique) ----------
   // Règles : seuls 1 PA, 1 PM et 1 PO exotiques comptent ; un exo par objet ; l'objet ne doit pas déjà
   // avoir la stat ; objets forgemageables seulement. Plafonds du personnage : 12 PA, 6 PM, 6 PO.
   const CAP = { pa: 12, pm: 6, po: 6 };
   const EXO = ['pa', 'pm', 'po'];
+  const EXO_SET = new Set(EXO);
   const FORGE = new Set(['hat', 'cape', 'amu', 'belt', 'boots', 'ring', 'weapon', 'shield']);
   const NOEXO = { pa: 0, pm: 0, po: 0 };
   // ordre d'essai : le plus d'exos d'abord, PA avant PM avant PO
   const EXO_SETS = [[1, 1, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]]
     .map(([pa, pm, po]) => ({ pa, pm, po }));
   const canExo = (it, k) => FORGE.has(it.slot) && !it.fx.some(e => e[0] === k);
-  // objet qui porte chaque exo demandé (un objet différent par exo), ou null si impossible
-  function exoAssign(items, want) {
-    const need = EXO.filter(k => want[k]), out = {}, used = new Set();
+  // exo déjà présent sur l'exemplaire de l'utilisateur (R.ov[id].x = 'pa' | 'pm' | 'po', ex. cape exo PA achetée)
+  const fixedExo = (it, R) => { const o = R && R.ov && R.ov[it.id]; return o && EXO_SET.has(o.x) && canExo(it, o.x) ? o.x : null; };
+  // objet qui porte chaque exo demandé (un objet différent par exo), ou null si impossible ;
+  // un exo de l'exemplaire reste sur son objet, qui ne peut pas en porter un autre
+  function exoAssign(items, want, R) {
+    const out = {}, used = new Set();
+    for (const it of items) { const k = fixedExo(it, R); if (k && want[k] && !(k in out)) { out[k] = it.id; used.add(it.id); } }
+    for (const it of items) if (fixedExo(it, R)) used.add(it.id);
+    const need = EXO.filter(k => want[k] && !(k in out));
     const go = j => {
       if (j === need.length) return true;
       for (const it of items) if (!used.has(it.id) && canExo(it, need[j])) {
@@ -113,11 +135,19 @@
   const condHasPaPm = n => !n ? false : (n[0] === 'and' || n[0] === 'or') ? n[1].some(condHasPaPm) : n[0] === 'PA' || n[0] === 'PM';
   // exos à essayer pour ce stuff
   function exoCandidates(items, R) {
-    const mode = R.exos || 'auto';
-    if (mode === 'none') return [NOEXO];
-    if (mode === 'main') return [{ pa: R.xpa ? 1 : 0, pm: R.xpm ? 1 : 0, po: R.xpo ? 1 : 0 }];
-    const masks = items.map(exoMask);
-    return EXO_SETS.filter(x => exoFeasible(masks, x));
+    const mode = R.exos || 'auto', F = { pa: 0, pm: 0, po: 0 }, free = [];
+    for (const it of items) { const k = fixedExo(it, R); if (k) F[k] = 1; else free.push(it); }
+    const orF = x => ({ pa: x.pa | F.pa, pm: x.pm | F.pm, po: x.po | F.po });
+    if (mode === 'none') return [F]; // seulement les exos déjà sur tes exemplaires
+    if (mode === 'main') return [orF({ pa: R.xpa ? 1 : 0, pm: R.xpm ? 1 : 0, po: R.xpo ? 1 : 0 })];
+    const masks = free.map(exoMask), out = [], seen = new Set();
+    for (const x of EXO_SETS) {
+      const y = { pa: F.pa ? 0 : x.pa, pm: F.pm ? 0 : x.pm, po: F.po ? 0 : x.po };
+      if (!exoFeasible(masks, y)) continue;
+      const z = orF(y), key = z.pa + 2 * z.pm + 4 * z.po;
+      if (!seen.has(key)) { seen.add(key); out.push(z); }
+    }
+    return out;
   }
   const maximal = ok => ok.filter(x => !ok.some(y => y !== x && EXO.every(k => y[k] >= x[k])));
 
@@ -126,7 +156,7 @@
   function rawTotals(db, items, R, base) {
     const t = cloner(db.stats)(base || baseStats(db.stats, R));
     for (const it of items) {
-      for (const e of it.fx) t[e[0]] = (t[e[0]] || 0) + itemVal(e, R.roll);
+      for (const [k, v] of itemLines(it, R)) t[k] = (t[k] || 0) + v;
       if (it.slot === 'weapon') { t._wid = it.id; weaponSpell(it); }
     }
     const counts = {};
@@ -143,7 +173,7 @@
   // rawTotals(autres objets) + un objet : même résultat exact, sans tout resommer
   function addItem(db, p, it, R) {
     const t = cloner(db.stats)(p);
-    for (const e of it.fx) t[e[0]] = (t[e[0]] || 0) + itemVal(e, R.roll);
+    for (const [k, v] of itemLines(it, R)) t[k] = (t[k] || 0) + v;
     if (it.slot === 'weapon') { t._wid = it.id; weaponSpell(it); }
     if (it.set != null && db.sets[it.set]) {
       const st = it.set, c = p._sets[st] || 0, B = db.sets[st].b;
@@ -192,7 +222,7 @@
 
   function errors(items, t, R) {
     const errs = [], by = {};
-    if (t._exo && EXO.some(k => t._exo[k]) && !exoAssign(items, t._exo))
+    if (t._exo && EXO.some(k => t._exo[k]) && !exoAssign(items, t._exo, R))
       errs.push(`Exos ${EXO.filter(k => t._exo[k]).map(k => k.toUpperCase()).join(' + ')} : pas assez d'objets pour les porter (un exo par objet, sur un objet qui n'a pas déjà la stat)`);
     for (const it of items) {
       (by[it.slot] = by[it.slot] || []).push(it);
@@ -493,14 +523,14 @@
     // l'optimisation (fast) : la valeur est la même.
     if (!fast && (R.exos || 'auto') === 'auto') {
       for (const k of EXO) {
-        if (!best.exo[k]) continue;
+        if (!best.exo[k] || its.some(it => fixedExo(it, R) === k)) continue; // l'exo d'un exemplaire reste
         const exo = Object.assign({}, best.exo, { [k]: 0 });
         const t = finish(cl(raw), R, exo), errs = errors(its, t, R), sc = score(t, R);
         const obj = objective(sc, t, errs, R, refs);
         if (obj >= best.obj - 1e-12) best = { its, t, sc, errs, obj, exo };
       }
     }
-    best.carry = exoAssign(its, best.exo) || {};
+    best.carry = exoAssign(its, best.exo, R) || {};
     return best;
   }
   function makeEval(db, R, _unused, BY) {
@@ -526,6 +556,11 @@
       if (it.lvl > R.level || it.bl || ex.has(it.id) || (it.rare && !R.rare) || !usable(it)) continue;
       if (!it.fx.length && it.slot !== 'dofus') continue;
       (bySlot[it.slot] = bySlot[it.slot] || []).push(it.id);
+    }
+    // « seulement mes exemplaires » : là où l'utilisateur a entré des exemplaires, on ne prend qu'eux
+    if (R.mine && R.ov) for (const s in bySlot) {
+      const mine = bySlot[s].filter(id => R.ov[id] && Object.keys(R.ov[id]).length);
+      if (mine.length) bySlot[s] = mine;
     }
     for (const [k, s] of SLOTKEYS) P[k] = bySlot[s] || [];
     return P;
@@ -736,6 +771,6 @@
     return out;
   }
 
-  root.Core = { compareLevels, compareElements, ELEMENTS, weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, elemK, pushValue, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
+  root.Core = { compareLevels, compareElements, ELEMENTS, weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, elemK, pushValue, itemLines, itemVal, fixedExo, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

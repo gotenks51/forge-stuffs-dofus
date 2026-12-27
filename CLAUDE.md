@@ -81,6 +81,13 @@ Vérifications déjà faites :
   exos qui n'améliorent pas le score (exo PO inutile pour les dégâts, exo au-delà d'un plafond). Ce retrait n'est
   pas fait pendant l'optimisation (paramètre fast en JS et Python : même valeur). Même code dans core.js (evalStuff) et reqsolve.py (objective). L'ancien « Exo PM sur le Gelano »
   (R.exo) n'existe plus.
+- Exemplaires de l'utilisateur (R.ov[id] = {stat: valeur, x: 'pa'|'pm'|'po'}) : valeur exacte d'une ligne de l'objet
+  (jet réglé, overmax) ou ligne ajoutée en forgemagie ; x = exo déjà sur l'objet (acheté exo). itemLines / item_lines
+  (PA, PM, PO jamais par les lignes : seulement par x). Un exo d'exemplaire compte même en « Sans exo », un seul par type,
+  et son objet n'en porte pas d'autre (fixedExo / fixed_exo, exoCandidates, exoAssign, CP-SAT : c_k = e_k OU objets à
+  exo fixe). L'optimiseur et le calcul exact prennent les exemplaires en compte ; R.mine : « seulement mes exemplaires »
+  là où il y en a (pool). Interface : sélecteur > « Ton exemplaire : jets et forgemagie », badge FM sur l'emplacement.
+  Exemple vérifié : stuff DofusBook d-bk.net/fr/d/1cpUn (Iop 199 do pou ; « 350 Vita » = ligne Vitalité à 350, overmax).
 - Objets exclus d'office : objets de PNJ/MJ (sans recette et anormalement forts : voir _blacklist
   dans tools/legacy/optimize.py, champ `bl` dans db.json). Dofus « rares » (champ `rare`) masqués
   sauf case cochée. Objets à condition impossible (alignement) ignorés.
