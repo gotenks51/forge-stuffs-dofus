@@ -22,7 +22,7 @@ let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.6, minpa: 11, minpm: 6, minpo: -6, minpou: 300,  minres: 20, exos: 'auto', roll: 'good', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.6, minpa: 11, minpm: 6, minpo: -6, minpou: 300,  minres: 20, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
 const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, +R.cells ? R.minpou || 0 : 0, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0, R.ov || {}, !!R.mine]);
 const refs = () => refsBySig[sig(S.req)];
@@ -67,6 +67,14 @@ function renderReq() {
   $('pushes').innerHTML = PUSHES.map(([v, n]) => `<button class="chip" data-push="${v}" aria-pressed="${+R.cells === v}"><img src="img/stats/dmgPoussee.png" alt="">${n}</button>`).join('');
   $('goals').innerHTML = GOALS.map(([k, n, ic]) => `<button class="chip" data-goal="${k}" aria-pressed="${R.goal === k}"><img src="img/stats/${ic}.png" alt="">${n}</button>`).join('');
   for (const k of ['minpa', 'minpm', 'minpo', 'w', 'roll']) $(k).value = R[k];
+  // forgemagie que le site ajoute de lui-même : seulement ce qui se fait couramment (jets parfaits, exos PA/PM/PO)
+  const fmOn = R.roll === 'max' && (R.exos || 'auto') === 'auto';
+  $('fmauto').innerHTML = [['off', 'Aucune (bons jets, sans exo)', R.exos === 'none' && R.roll === 'good'],
+    ['exo', 'Exos seulement (bons jets)', (R.exos || 'auto') === 'auto' && R.roll === 'good'],
+    ['std', 'Classique : jets parfaits + exos PA, PM, PO', fmOn]].map(([k, n, on]) => `<button class="chip" data-fm="${k}" aria-pressed="${on}">${n}</button>`).join('');
+  $('fmhint').textContent = fmOn
+    ? "Chaque objet est compté au jet maximum (on le forgemage jusque-là) et l'optimiseur place jusqu'à 1 exo PA, 1 exo PM et 1 exo PO. Les overmax et autres lignes ajoutées dépendent de la chance en forgemagie : entre ceux que tu as vraiment sur tes objets (Stuff > touche un objet)."
+    : "Les overmax et lignes ajoutées que tu as vraiment se règlent objet par objet : Stuff > touche un objet.";
   $('minpou').value = R.minpou || 0; $('minpouw').hidden = !+R.cells;
   $('rare').checked = R.rare;
   $('mine').checked = !!R.mine;
@@ -368,30 +376,46 @@ function itemCard(it, ev, bare = false, edit = false) {
   const head = bare ? '' : `<div class="ch">${icon(it, 52)}<div><b>${esc(it.n)}</b><span class="meta">${esc(it.t)} · niveau ${it.lvl}${it.rare ? ' · Dofus rare' : ''}</span></div></div>`;
   return `<div class="card">${head}${weapon}<ul class="cfx">${fx}${other}</ul>${cond}${lvl}${set}</div>`;
 }
-// stats qu'on peut ajouter en forgemagie (PA, PM, PO : voir les exos)
-const FM_STATS = ['vit', 'sag', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doT', 'doF', 'doE', 'doA', 'doN', 'doCri', 'doPou', 'cri', 'soin', 'invo',
-  'rT', 'rF', 'rE', 'rA', 'rN', 'fT', 'fF', 'fE', 'fA', 'fN', 'rPou', 'rCri', 'ini', 'pp', 'tac', 'fui', 'esqPA', 'esqPM', 'retPA', 'retPM', 'pod',
-  'dSort', 'dMel', 'dDist', 'dArm', 'rMel', 'rDist'];
+// poids des runes par point (règle du jeu : une ligne ne dépasse pas un poids total de 101, sauf si son jet
+// maximum d'origine pèse déjà plus). Stats sans rune (% dommages sorts/mêlée/distance/armes, % rés. mêlée/distance) :
+// pas de forgemagie possible. PA, PM, PO : voir les exos.
+const FM_W = { vit: 0.25, for: 1, int: 1, cha: 1, agi: 1, sag: 3, pui: 2, puiPi: 2, do: 20, doT: 5, doF: 5, doE: 5, doA: 5, doN: 5, doCri: 5, doPou: 5, doPi: 5,
+  cri: 10, rT: 6, rF: 6, rE: 6, rA: 6, rN: 6, fT: 2, fF: 2, fE: 2, fA: 2, fN: 2, rPou: 2, rCri: 2, ini: 0.1, pp: 3, tac: 4, fui: 4,
+  esqPA: 7, esqPM: 7, retPA: 7, retPM: 7, soin: 10, invo: 30, pod: 0.25, renv: 10 };
+const FM_STATS = Object.keys(FM_W);
+// jet le plus haut possible d'une ligne : max(jet maximum d'origine, 101 / poids) ; null si la stat n'a pas de rune
+function fmCap(it, k) {
+  const e = it.fx.find(x => x[0] === k), w = FM_W[k];
+  if (!w) return e ? e[2] : null;
+  return Math.max(e ? e[2] : 0, Math.floor(101 / w + 1e-9));
+}
 function fmEditor(it, ov, lines) {
   const rows = lines.filter(([k]) => !C.EXO.includes(k)).map(([k, v]) => {
     const e = it.fx.find(x => x[0] === k);
     const note = !e ? '<button class="fmx" data-ovdel="' + k + '" aria-label="Retirer cette ligne">✕</button>'
       : `<em>${e[1] === e[2] ? 'fixe' : `${fmt(e[1])} à ${fmt(e[2])}`}${k in ov ? ' · <button class="fmr" data-ovdel="' + k + '">jet par défaut</button>' : ''}</em>`;
-    return `<li class="fme ${k in ov ? 'mine' : ''}">${si(k)}<input type="number" inputmode="numeric" data-ovk="${k}" value="${v}" aria-label="${esc(LABEL[k] || k)}"><span>${esc(LABEL[k] || k)}${!e ? ' <b class="fmt">FM</b>' : ''}</span>${note}</li>`;
+    const cap = fmCap(it, k);
+    return `<li class="fme ${k in ov ? 'mine' : ''}">${si(k)}<input type="number" inputmode="numeric" data-ovk="${k}" value="${v}"${cap != null ? ` max="${cap}" title="Au plus ${cap} (règle de la forgemagie)"` : ''} aria-label="${esc(LABEL[k] || k)}"><span>${esc(LABEL[k] || k)}${!e ? ' <b class="fmt">FM</b>' : ''}${cap != null && e && cap > e[2] ? ` <small class="meta">(max ${cap})</small>` : ''}</span>${note}</li>`;
   }).join('') + lines.filter(([k]) => C.EXO.includes(k)).map(([k, v]) => `<li>${si(k)}<span>${fmt(v)} ${esc(LABEL[k])}</span><em>fixe</em></li>`).join('');
   const xo = C.EXO.filter(k => C.canExo(it, k));
   const exoRow = xo.length ? `<li class="fma"><span style="flex:1 1 100%;font-size:12.5px;color:var(--mute)">Exo déjà sur ton exemplaire (acheté exo, par exemple) :</span>
     <select data-ovx="1" aria-label="Exo de ton exemplaire"><option value="">Aucun</option>${xo.map(k => `<option value="${k}" ${ov.x === k ? 'selected' : ''}>Exo ${k.toUpperCase()}</option>`).join('')}</select></li>` : '';
   const have = new Set(lines.map(l => l[0]));
-  const opts = FM_STATS.filter(k => !have.has(k)).map(k => `<option value="${k}">${esc(LABEL[k] || k)}</option>`).join('');
+  const opts = FM_STATS.filter(k => !have.has(k) && LABEL[k]).map(k => `<option value="${k}">${esc(LABEL[k])} (max ${fmCap(it, k)})</option>`).join('');
   return rows + exoRow + `<li class="fma"><select id="ovaddk" aria-label="Stat à ajouter">${opts}</select><input id="ovaddv" type="number" inputmode="numeric" placeholder="valeur" aria-label="Valeur à ajouter"><button data-ovadd="1">Ajouter</button></li>
     <li class="fmh">Tape le jet exact de ton objet, ou ajoute une ligne de forgemagie (ex. 350 Vitalité). Le site recalcule tout, et l'optimiseur prend ton exemplaire en compte.${Object.keys(ov).length ? ' <button class="fmr" data-ovreset="1">Tout remettre par défaut</button>' : ''}</li>`;
 }
 function setOv(id, k, v) {
   const R = S.req; R.ov = R.ov || {};
   const o = R.ov[id] = R.ov[id] || {};
-  if (v === null) delete o[k]; else o[k] = v;
   const it = BY[id], e = it && it.fx.find(x => x[0] === k);
+  if (v !== null && k !== 'x') { // jamais au-delà de ce que permet la forgemagie
+    const cap = fmCap(it, k);
+    if (cap == null) v = null; else v = Math.min(v, cap);
+    if (v !== null && e) v = Math.max(v, Math.min(e[1], 0));
+    if (v !== null && !e && v <= 0) v = null;
+  }
+  if (v === null) delete o[k]; else o[k] = v;
   if (e && v !== null && v === C.itemVal(e, R.roll)) delete o[k]; // jet identique au jet par défaut : rien à retenir
   if (!Object.keys(o).length) delete R.ov[id];
 }
@@ -643,6 +667,11 @@ function bind() {
         else { const k = $('ovaddk').value, v = Math.trunc(+$('ovaddv').value || 0); if (k && v) setOv(id, k, v); }
         render(); setStatus('Exemplaire mis à jour : les totaux en tiennent compte.');
       }
+      return;
+    }
+    if (d.fm) {
+      R.roll = d.fm === 'std' ? 'max' : 'good'; R.exos = d.fm === 'off' ? 'none' : 'auto';
+      renderReq(); render(); setStatus({ std: 'Forgemagie classique : jets parfaits et exos.', exo: 'Bons jets et exos PA, PM, PO.', off: 'Sans forgemagie : bons jets, aucun exo.' }[d.fm] + ' Relance une optimisation.');
       return;
     }
     if (d.tab) setTab(d.tab);

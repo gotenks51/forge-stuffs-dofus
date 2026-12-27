@@ -88,6 +88,13 @@ Vérifications déjà faites :
   exo fixe). L'optimiseur et le calcul exact prennent les exemplaires en compte ; R.mine : « seulement mes exemplaires »
   là où il y en a (pool). Interface : sélecteur > « Ton exemplaire : jets et forgemagie », badge FM sur l'emplacement.
   Exemple vérifié : stuff DofusBook d-bk.net/fr/d/1cpUn (Iop 199 do pou ; « 350 Vita » = ligne Vitalité à 350, overmax).
+- Forgemagie ajoutée par le site (#fmauto) : « Classique » (par défaut) = jets parfaits (R.roll 'max') + exos auto ;
+  « Exos seulement » = bons jets + exos ; « Aucune » = bons jets sans exo. Pas d'overmax automatique (il dépend du puits
+  et de la chance) : l'utilisateur entre les siens par exemplaire. Plafonds de l'éditeur (fmCap, FM_W dans app.js) :
+  une ligne ne dépasse pas un poids total de 101 (poids par point : Vitalité 0,25 → 404 ; Force… 1 → 101 ; Puissance 2 → 50 ;
+  Dommages 20 → 5 ; do élément/poussée/crit 5 → 20 ; % crit 10 → 10 ; % rés 6 → 16 ; rés fixes 2 → 50 ; PA 100, PM 90, PO 51 → 1),
+  sauf si le jet maximum d'origine pèse déjà plus ; stats sans rune (% do sorts/mêlée/distance/armes, % rés mêlée/distance) : pas de FM.
+  Source : tableau des poids des runes (dafous.app/guides/poids-runes-fm.html), règle des 101 (tutoriel du forum officiel).
 - Objets exclus d'office : objets de PNJ/MJ (sans recette et anormalement forts : voir _blacklist
   dans tools/legacy/optimize.py, champ `bl` dans db.json). Dofus « rares » (champ `rare`) masqués
   sauf case cochée. Objets à condition impossible (alignement) ignorés.
