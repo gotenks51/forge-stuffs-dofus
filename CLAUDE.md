@@ -173,6 +173,16 @@ Vérifications déjà faites :
   (w 0,5, do pou 300, jets parfaits) : 1 451 dégâts / 11 462 PV eff., 46 % de rés, 51 Dommages, 0 do Terre ;
   à w 0,6 ou 0,7 : 2 567 / 5 320, 1 157 force, 112 Dommages Terre, 420 do pou.
   Do pou minimum par défaut d'un hybride : autoPou = 2,1 × niveau arrondi à 10 (420 au niveau 199).
+- Répartition des points choisie par le site (R.pts = 'best', par défaut ; 'elem' = tout dans les éléments ; R.base = à la main) :
+  paliers essayés (capList / cap_list) : tout dans les éléments, ou arrêt à 300, 200, 100, 0 par élément et le reste en Vitalité
+  (R._cap, autoBase / auto_base). evalStuff / objective non rapides gardent le meilleur palier (ev.cap, t['_cap']) ; l'optimiseur
+  du navigateur réajuste les objets au palier trouvé (capRun) ; CP-SAT : points en variables (paliers 1/2/3/4, reste en Vitalité),
+  affinage (polish) au palier du stuff. Le sélecteur d'objets garde le palier du stuff affiché (sinon 5 évaluations par objet).
+- Minimum de Vie (R.mins.pv, 50 + 5 × niveau + Vitalité ; CP-SAT : Vitalité + 50 + 5 × niveau ≥ min). « Prendre celles du stuff
+  affiché » prend aussi la vie. Stuff DofusBook avec sa forgemagie (overmax Vitalité) : 2 139 dégâts / 6 055 PV eff., 4 560 PV ;
+  exact avec ses minimums (vie 4 560, ini 2 980, fuite 70, esquives 68/40), sans overmax : 2 189 / 6 157, 4 735 PV, 128 Dommages Terre,
+  425 do pou, 200 Force puis Vitalité (~380 s) ; navigateur ~2 045 à 2 116 (11 PA). Effets spéciaux des Dofus (Émeraude, Pourpre,
+  Dokoko, Argenté…) : pas comptés, seulement leurs stats fixes.
 - Les dégâts par tour des sorts sont mémorisés selon les seules stats utiles (DMG_KEYS) : JS et Python.
 
 Les 144 stuffs précalculés (presets.json) l'ont été avec le modèle générique.

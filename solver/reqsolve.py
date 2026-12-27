@@ -47,12 +47,42 @@ def els(R):
 CARACS = ('vit', 'sag', 'for', 'int', 'cha', 'agi')
 
 
+def stat_cost(k, v):
+    v = max(0, int(v or 0))
+    if k == 'vit':
+        return v
+    if k == 'sag':
+        return 3 * v
+    c = 0
+    for width, cost in ((100, 1), (100, 2), (100, 3), (10 ** 9, 4)):
+        u = min(width, v)
+        c += u * cost
+        v -= u
+        if not v:
+            break
+    return c
+
+
 def auto_base(R):
+    # tout dans les éléments ; avec R['_cap'] (R['pts'] = 'best') : chaque élément s'arrête à _cap, le reste en Vitalité
     b = {k: 0 for k in CARACS}
-    share = 5 * (R['level'] - 1) // len(els(R))
+    tot = 5 * (R['level'] - 1)
+    share = tot // len(els(R))
+    cap = R.get('_cap')
     for e in els(R):
-        b[EL[e][0]] += elem_points(share)
+        b[EL[e][0]] += elem_points(share) if cap is None else min(cap, elem_points(share))
+    if cap is not None:
+        b['vit'] = max(0, tot - sum(stat_cost(k, b[k]) for k in CARACS))
     return b
+
+
+def cap_list(R):
+    full = elem_points(5 * (R['level'] - 1) // len(els(R)))
+    return [None] + [c for c in (300, 200, 100, 0) if c < full]
+
+
+def cap_auto(R):
+    return R.get('pts') == 'best' and not R.get('base') and not R.get('_capFixed')
 
 
 def points_base(R):
@@ -497,6 +527,14 @@ def score(t, R):
 
 def objective(ids, R, goal, refs, fast=False):
     """Valeur d'un stuff avec les meilleurs exos possibles (même choix que evalStuff en JS)."""
+    if not fast and cap_auto(R):   # répartition des points choisie par le site : meilleur palier (même code qu'en JS)
+        best = None
+        for c in cap_list(R):
+            r = objective(ids, dict(R, _cap=c, _capFixed=True), goal, refs)
+            if best is None or r[0] > best[0] + 1e-12:
+                best = r
+                best[2]['_cap'] = c
+        return best
     allc = exo_candidates(ids, R)
 
     def try_all(lst):
@@ -534,8 +572,8 @@ DERIV = {
     'esqPA': (0, [('sag', 10)]), 'esqPM': (0, [('sag', 10)]), 'retPA': (0, [('sag', 10)]), 'retPM': (0, [('sag', 10)]),
     'pp': (100, [('cha', 10)]), 'pod': (1000, [('for', 0.2)]),
 }
-MINS = ['ini', 'fui', 'tac', 'esqPA', 'esqPM', 'retPA', 'retPM', 'pp']
-MIN_W = {'ini': 0.002, 'fui': 0.05, 'tac': 0.05, 'esqPA': 0.05, 'esqPM': 0.05, 'retPA': 0.05, 'retPM': 0.05, 'pp': 0.02}
+MINS = ['pv', 'ini', 'fui', 'tac', 'esqPA', 'esqPM', 'retPA', 'retPM', 'pp']
+MIN_W = {'pv': 0.002, 'ini': 0.002, 'fui': 0.05, 'tac': 0.05, 'esqPA': 0.05, 'esqPM': 0.05, 'retPA': 0.05, 'retPM': 0.05, 'pp': 0.02}
 
 
 def deriv_part(t, k):
@@ -555,7 +593,8 @@ def game_stat(t, k):
 
 def mins_pen(t, R):
     mn = R.get('mins') or {}
-    return sum(max(0, mn[k] - game_stat(t, k)) * MIN_W[k] for k in MINS if mn.get(k))
+    return sum(max(0, mn[k] - (50 + 5 * R['level'] + t['vit'] if k == 'pv' else game_stat(t, k))) * MIN_W[k]
+               for k in MINS if mn.get(k))
 
 
 def objective1(ids, R, goal, refs, exo):
@@ -631,6 +670,17 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
         sbt.append(sum(z[k] for k in range(2, n + 1)))   # 1 si la panoplie donne un bonus (règle 3.7)
     SB = sum(sbt) if sbt else 0
     T = {k: b.get(k, 0) + sum(v * var for v, var in ex[k]) for k in DB['stats']}
+    if R.get('pts') == 'best' and not R.get('base'):
+        # répartition des points choisie par le solveur : paliers 1/2/3/4 points par élément, le reste en Vitalité
+        tot = 5 * (R['level'] - 1)
+        cost = []
+        for st in sorted(set(EL[e][0] for e in els(R))):
+            a = [m.NewIntVar(0, 100, '') for _ in range(3)] + [m.NewIntVar(0, tot // 4, '')]
+            T[st] = T[st] - b[st] + parcho_of(R, st) + sum(a)
+            cost += [a[0], 2 * a[1], 3 * a[2], 4 * a[3]]
+        V = m.NewIntVar(0, tot, '')
+        m.Add(sum(cost) + V <= tot)
+        T['vit'] = T['vit'] - b['vit'] + parcho_of(R, 'vit') + V
     # exos : un PA, un PM, un PO au plus, chacun sur un objet forgemageable distinct qui n'a pas la stat
     # (condition de Hall sur chaque groupe de types), puis plafonds 12 PA / 6 PM / 6 PO
     mode = R.get('exos') or 'auto'
@@ -700,6 +750,9 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
     # minimums de stats secondaires « comme en jeu » : floor(c / 10) + objets >= m  <=>  c + 10 × objets >= 10 m
     for k, mv in (R.get('mins') or {}).items():
         if k not in MINS or not mv:
+            continue
+        if k == 'pv':
+            m.Add(T['vit'] + 50 + 5 * R['level'] >= int(mv))
             continue
         b0, parts = DERIV[k]
         if k == 'ini':
@@ -850,7 +903,12 @@ def run_goal(R, goal, refs, log):
             if best_ids is None:
                 return None, None, st
             break
-        ids, o = polish(ids, R, goal, refs)
+        if cap_auto(R):   # affinage au palier de points le meilleur pour ce stuff, puis vraie valeur
+            c = objective(ids, R, goal, refs)[2].get('_cap')
+            ids, _ = polish(ids, dict(R, _cap=c, _capFixed=True), goal, refs)
+            o = objective(ids, R, goal, refs)[0]
+        else:
+            ids, o = polish(ids, R, goal, refs)
         log(f'  {goal} itération {it + 1} : {o:.4f}')
         if o > best_o + 1e-9:
             best_ids, best_o, status = ids, o, st

@@ -28,8 +28,9 @@ function randomReq() {
   R.w = pick([0.3, 0.5, 0.7]); R.roll = pick(['max', 'avg', 'good', 'good']); R.exos = pick(['auto', 'auto', 'none', 'main']);
   R.minpa = pick([0, 10, 11, 12]); if (rnd() < 0.3) R.minpou = pick([0, 200, 400]); R.minpm = pick([0, 5, 6]); R.minpo = pick([-99, 0, 2]); R.minres = pick([0, 0, 10, 20, 30]);
   if (rnd() < 0.5) R.parcho = Object.fromEntries(C.CARACS.map(k => [k, pick([0, 37, 100])]));
+  R.pts = pick(['best', 'best', 'elem']);
   if (rnd() < 0.5) R.base = Object.fromEntries(C.CARACS.map(k => [k, Math.floor(rnd() * 300)]));
-  if (rnd() < 0.4) R.mins = Object.fromEntries(C.MINS.filter(() => rnd() < 0.4).map(k => [k, k === 'ini' ? pick([1000, 3000, 6000]) : pick([20, 60, 120])]));
+  if (rnd() < 0.4) R.mins = Object.fromEntries(C.MINS.filter(() => rnd() < 0.4).map(k => [k, k === 'ini' ? pick([1000, 3000, 6000]) : k === 'pv' ? pick([2000, 4000, 6000]) : pick([20, 60, 120])]));
   if (R.exos === 'main') { R.xpa = pick([0, 1]); R.xpm = pick([0, 1]); R.xpo = pick([0, 1]); }
   return R;
 }
@@ -64,8 +65,8 @@ const KEYS = ['pa', 'pm', 'po', 'vit', 'sag', 'for', 'int', 'cha', 'agi', 'pui',
 const refs = { dmg: 3000, ehp: 7000 };
 const js = cases.map(({ R, ids }) => {
   const its = ids.map(id => BY[id]);
-  const { t, sc, obj, exo } = C.evalStuff(DB, its, R, refs);
-  return { obj, dmg: sc.dmg, ehp: sc.ehp, exo, t: Object.fromEntries(KEYS.map(k => [k, t[k] || 0])), g: Object.fromEntries(Object.keys(C.DERIV).map(k => [k, C.gameStat(t, k)])) };
+  const { t, sc, obj, exo, cap } = C.evalStuff(DB, its, R, refs);
+  return { cap, obj, dmg: sc.dmg, ehp: sc.ehp, exo, t: Object.fromEntries(KEYS.map(k => [k, t[k] || 0])), g: Object.fromEntries(Object.keys(C.DERIV).map(k => [k, C.gameStat(t, k)])) };
 });
 
 const tmp = path.join(os.tmpdir(), 'parity_cases.json');
@@ -79,6 +80,7 @@ js.forEach((a, i) => {
   worst = Math.max(worst, gap);
   const tdiff = KEYS.filter(k => a.t[k] !== b.t[k]);
   if (C.EXO.some(k => a.exo[k] !== b.exo[k])) tdiff.push('exos');
+  if ((a.cap ?? null) !== (b.cap ?? null)) tdiff.push(`palier ${a.cap}/${b.cap}`);
   for (const k in a.g) if (a.g[k] !== b.g[k]) tdiff.push(`jeu ${k} ${a.g[k]}/${b.g[k]}`);
   if (gap > 0.05 || tdiff.length || Math.abs(a.dmg - b.dmg) > 1 || Math.abs(a.ehp - b.ehp) > 1) {
     if (bad++ < 5) console.log('Écart cas', i, { js: a.obj, py: b.obj, stats: tdiff.map(k => `${k} ${a.t[k]}/${b.t[k]}`) });

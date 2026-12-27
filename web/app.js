@@ -6,8 +6,8 @@ const fmt = n => Math.round(n).toLocaleString('fr-FR');
 const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const tick = () => new Promise(r => setTimeout(r));
 
-const LABEL = { pa: 'PA', pm: 'PM', po: 'Portée', invo: 'Invocations', vit: 'Vitalité', sag: 'Sagesse', for: 'Force', int: 'Intelligence', cha: 'Chance', agi: 'Agilité', pui: 'Puissance', cri: '% Critique', do: 'Dommages', doT: 'Dom. Terre', doF: 'Dom. Feu', doE: 'Dom. Eau', doA: 'Dom. Air', doN: 'Dom. Neutre', doCri: 'Dom. critiques', doPou: 'Dom. poussée', soin: 'Soins', pp: 'Prospection', ini: 'Initiative', tac: 'Tacle', fui: 'Fuite', retPA: 'Retrait PA', retPM: 'Retrait PM', esqPA: 'Esquive PA', esqPM: 'Esquive PM', rT: '% Rés. Terre', rF: '% Rés. Feu', rE: '% Rés. Eau', rA: '% Rés. Air', rN: '% Rés. Neutre', fT: 'Rés. Terre', fF: 'Rés. Feu', fE: 'Rés. Eau', fA: 'Rés. Air', fN: 'Rés. Neutre', rPou: 'Rés. poussée', rCri: 'Rés. critiques', rDist: '% Rés. distance', rMel: '% Rés. mêlée', dDist: '% Dom. distance', dMel: '% Dom. mêlée', dArm: "% Dom. d'armes", dSort: '% Dom. sorts', puiPi: 'Puissance pièges', doPi: 'Dom. pièges', renv: 'Dom. renvoyés', pod: 'Pods' };
-let SI = { pa: 'pa', pm: 'pm', po: 'po', vit: 'pv', for: 'terre', int: 'feu', cha: 'eau', agi: 'air', pui: 'puissance', cri: 'critique', do: 'dommages', doT: 'terre', doF: 'feu', doE: 'eau', doA: 'air', doN: 'neutre', doCri: 'dommagesCritiques', doPou: 'dmgPoussee', rPou: 'resPoussee', rCri: 'resCrit', rT: 'resTerre', rF: 'resFeu', rE: 'resEau', rA: 'resAir', rN: 'resNeutre', fT: 'resTerre', fF: 'resFeu', fE: 'resEau', fA: 'resAir', fN: 'resNeutre', sag: 'sagesse', pp: 'pp', ini: 'initiative', tac: 'tacle', fui: 'fuite', retPA: 'retraitPA', retPM: 'retraitPM', esqPA: 'esquivePA', esqPM: 'esquivePM', invo: 'invocation', soin: 'soin', dArm: 'dmgArme', dSort: 'dmgSort', dMel: 'dmgMelee', dDist: 'dmgDistance', rMel: 'resMelee', rDist: 'resDistance', pod: 'pod', puiPi: 'puissancePiege', doPi: 'dmgPiege', renv: 'renvoi' };
+const LABEL = { pv: 'Vie', pa: 'PA', pm: 'PM', po: 'Portée', invo: 'Invocations', vit: 'Vitalité', sag: 'Sagesse', for: 'Force', int: 'Intelligence', cha: 'Chance', agi: 'Agilité', pui: 'Puissance', cri: '% Critique', do: 'Dommages', doT: 'Dom. Terre', doF: 'Dom. Feu', doE: 'Dom. Eau', doA: 'Dom. Air', doN: 'Dom. Neutre', doCri: 'Dom. critiques', doPou: 'Dom. poussée', soin: 'Soins', pp: 'Prospection', ini: 'Initiative', tac: 'Tacle', fui: 'Fuite', retPA: 'Retrait PA', retPM: 'Retrait PM', esqPA: 'Esquive PA', esqPM: 'Esquive PM', rT: '% Rés. Terre', rF: '% Rés. Feu', rE: '% Rés. Eau', rA: '% Rés. Air', rN: '% Rés. Neutre', fT: 'Rés. Terre', fF: 'Rés. Feu', fE: 'Rés. Eau', fA: 'Rés. Air', fN: 'Rés. Neutre', rPou: 'Rés. poussée', rCri: 'Rés. critiques', rDist: '% Rés. distance', rMel: '% Rés. mêlée', dDist: '% Dom. distance', dMel: '% Dom. mêlée', dArm: "% Dom. d'armes", dSort: '% Dom. sorts', puiPi: 'Puissance pièges', doPi: 'Dom. pièges', renv: 'Dom. renvoyés', pod: 'Pods' };
+let SI = { pv: 'pv', pa: 'pa', pm: 'pm', po: 'po', vit: 'pv', for: 'terre', int: 'feu', cha: 'eau', agi: 'air', pui: 'puissance', cri: 'critique', do: 'dommages', doT: 'terre', doF: 'feu', doE: 'eau', doA: 'air', doN: 'neutre', doCri: 'dommagesCritiques', doPou: 'dmgPoussee', rPou: 'resPoussee', rCri: 'resCrit', rT: 'resTerre', rF: 'resFeu', rE: 'resEau', rA: 'resAir', rN: 'resNeutre', fT: 'resTerre', fF: 'resFeu', fE: 'resEau', fA: 'resAir', fN: 'resNeutre', sag: 'sagesse', pp: 'pp', ini: 'initiative', tac: 'tacle', fui: 'fuite', retPA: 'retraitPA', retPM: 'retraitPM', esqPA: 'esquivePA', esqPM: 'esquivePM', invo: 'invocation', soin: 'soin', dArm: 'dmgArme', dSort: 'dmgSort', dMel: 'dmgMelee', dDist: 'dmgDistance', rMel: 'resMelee', rDist: 'resDistance', pod: 'pod', puiPi: 'puissancePiege', doPi: 'dmgPiege', renv: 'renvoi' };
 const si = k => SI[k] ? `<img class="si" src="img/stats/${SI[k]}.png" alt="">` : '';
 const SLOTS = [['hat', 'hat', 'Coiffe'], ['cape', 'cape', 'Cape'], ['amu', 'amu', 'Amulette'], ['belt', 'belt', 'Ceinture'], ['ring1', 'ring', 'Anneau 1'], ['ring2', 'ring', 'Anneau 2'], ['boots', 'boots', 'Bottes'], ['weapon', 'weapon', 'Arme'], ['shield', 'shield', 'Bouclier'], ['pet', 'pet', 'Familier / monture'], ['d1', 'dofus', 'Dofus 1'], ['d2', 'dofus', 'Dofus 2'], ['d3', 'dofus', 'Dofus 3'], ['d4', 'dofus', 'Dofus 4'], ['d5', 'dofus', 'Dofus 5'], ['d6', 'dofus', 'Dofus 6']];
 const SLOT = Object.fromEntries(SLOTS.map(s => [s[0], s]));
@@ -22,11 +22,11 @@ let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.6, minpa: 11, minpm: 6, minpo: -6, minpou: 320, mins: {}, v: 2, minres: 20, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.6, minpa: 11, minpm: 6, minpo: -6, minpou: 320, mins: {}, pts: 'best', v: 2, minres: 20, exos: 'auto', roll: 'max', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
 // do pou minimum par défaut d'un stuff hybride : ≈ 2,1 par niveau (420 au niveau 199, comme les stuffs hybrides joués)
 const autoPou = lv => Math.round(lv * 2.1 / 10) * 10;
-const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, +R.cells ? R.minpou || 0 : 0, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0, R.ov || {}, !!R.mine, R.mins || {}]);
+const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, +R.cells ? R.minpou || 0 : 0, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0, R.ov || {}, !!R.mine, R.mins || {}, R.pts || 'elem']);
 const refs = () => refsBySig[sig(S.req)];
 
 let ROWS = 46, IMGV = ''; // IMGV : version des planches d'icônes (une ancienne planche gardée par le navigateur décalerait tout)
@@ -79,7 +79,7 @@ function renderReq() {
     : "Les overmax et lignes ajoutées que tu as vraiment se règlent objet par objet : Stuff > touche un objet.";
   $('minpou').value = R.minpou || 0; $('minpouw').hidden = !+R.cells;
   const mins = R.mins || {};
-  $('mins').innerHTML = C.MINS.map(k => `<label><span>${si(k)} ${esc(SHORT[k])}</span><input type="number" inputmode="numeric" min="0" max="${k === 'ini' ? 20000 : 500}" step="${k === 'ini' ? 100 : 5}" data-min="${k}" value="${mins[k] || ''}" placeholder="—"></label>`).join('');
+  $('mins').innerHTML = C.MINS.map(k => `<label><span>${si(k)} ${esc(SHORT[k])}</span><input type="number" inputmode="numeric" min="0" max="${k === 'ini' || k === 'pv' ? 20000 : 500}" step="${k === 'ini' || k === 'pv' ? 100 : 5}" data-min="${k}" value="${mins[k] || ''}" placeholder="—"></label>`).join('');
   const nMin = C.MINS.filter(k => mins[k]).length;
   $('minsum').textContent = nMin ? `${nMin} minimum${nMin > 1 ? 's' : ''} demandé${nMin > 1 ? 's' : ''}` : 'aucun';
   $('rare').checked = R.rare;
@@ -102,7 +102,7 @@ const LEFT = ['amu', 'shield', 'ring1', 'belt', 'boots'], RIGHT = ['hat', 'weapo
 const CLS_COLOR = { 'Féca': '#d9a21f', 'Osamodas': '#299ac2', 'Enutrof': '#a66309', 'Sram': '#3f719e', 'Xélor': '#2a5a66', 'Ecaflip': '#e5531c', 'Eniripsa': '#c2457a', 'Iop': '#de3207', 'Crâ': '#c9670d', 'Sadida': '#6f8a03', 'Sacrieur': '#b3261e', 'Pandawa': '#751516', 'Roublard': '#4f5a3a', 'Zobal': '#c8262e', 'Steamer': '#8a6d38', 'Eliotrope': '#298ca9', 'Huppermage': '#3f8588', 'Ouginak': '#9c6413', 'Forgelance': '#3a6fb0', 'Bellaphone': '#7d3fa0' };
 LABEL._hp = 'Points de vie'; SI._hp = 'pv';
 // libellés courts des listes de stats (2 colonnes sur téléphone)
-const SHORT = { _hp: 'Vie', pp: 'Prospection', pa: 'PA', pm: 'PM', po: 'Portée', ini: 'Initiative', cri: 'Critique', invo: 'Invocations', soin: 'Soins',
+const SHORT = { pv: 'Vie', _hp: 'Vie', pp: 'Prospection', pa: 'PA', pm: 'PM', po: 'Portée', ini: 'Initiative', cri: 'Critique', invo: 'Invocations', soin: 'Soins',
   fui: 'Fuite', tac: 'Tacle', esqPA: 'Esquive PA', retPA: 'Retrait PA', esqPM: 'Esquive PM', retPM: 'Retrait PM', pod: 'Pods', renv: 'Renvoi',
   // boîte « Dommages »
   doN: 'Neutre', doT: 'Terre', doF: 'Feu', doE: 'Eau', doA: 'Air', do: 'Dommages', doCri: 'Critiques', doPou: 'Poussée',
@@ -140,8 +140,9 @@ const ELDO = new Set(['doN', 'doT', 'doF', 'doE', 'doA']);
 const shown = (k, t) => k === '_hp' ? t._hp : ELDO.has(k) ? (t[k] || 0) + (t.do || 0) : C.gameStat(t, k);
 const DERIV_TXT = { ini: ['Force + Intelligence + Chance + Agilité', t => t.for + t.int + t.cha + t.agi], tac: ['Agilité ÷ 10'], fui: ['Agilité ÷ 10'],
   esqPA: ['Sagesse ÷ 10'], esqPM: ['Sagesse ÷ 10'], retPA: ['Sagesse ÷ 10'], retPM: ['Sagesse ÷ 10'], pp: ['Base 100 + Chance ÷ 10'], pod: ['Base 1 000 + 5 × Force'] };
+const repR = ev => ev.cap !== undefined ? { ...S.req, _cap: ev.cap } : S.req; // répartition des points retenue pour ce stuff
 function breakdown(k, ev) {
-  const R = S.req, rows = [], t = ev.t;
+  const R = repR(ev), rows = [], t = ev.t;
   if (k === '_hp') {
     rows.push(['Base : 50 + 5 × niveau ' + R.level, 50 + 5 * R.level], ['Vitalité', t.vit]);
     return [rows, t._hp];
@@ -151,7 +152,7 @@ function breakdown(k, ev) {
   if (C.CARACS.includes(k)) {
     rows.push(['Parchemin', C.parchoOf(R, k)]);
     const v = C.pointsBase(R)[k];
-    if (v) rows.push([`Points de caractéristique (${fmt(C.statCost(k, v))} points${R.base ? '' : ', répartition auto'})`, v]);
+    if (v) rows.push([`Points de caractéristique (${fmt(C.statCost(k, v))} points${R.base ? '' : R._cap != null ? ', répartition choisie par le site' : ', répartition auto'})`, v]);
   }
   for (const it of ev.its) {
     const ov = R.ov && R.ov[it.id], added = ov && k in ov && !it.fx.some(e => e[0] === k);
@@ -180,7 +181,7 @@ function statList(pairs, ev) {
   return pairs.map(([a, b]) => statRow(a, ev) + statRow(b, ev) + (openStat && [a, b].includes(openStat) ? srcHtml(openStat, ev) : '')).join('');
 }
 function renderCar(ev) {
-  const R = S.req, t = ev.t, P = C.pointsBase(R), left = C.pointsLeft(R);
+  const R = repR(ev), t = ev.t, P = C.pointsBase(R), left = C.pointsLeft(R);
   const rows = CAR_ROWS.map(([k, ic]) => `<b>${fmt(t[k])}</b>${si(k)}<button class="nm" data-stat="${k}" aria-expanded="${openStat === k}">${esc(SHORT[k])}</button>
     <span class="pw" title="${ic ? 'Stat + puissance : ce qui compte pour les dégâts' : ''}">${ic ? fmt(t[k] + t.pui) : ''}</span>
     <input type="number" inputmode="numeric" min="0" max="999" data-base="${k}" value="${P[k]}" aria-label="${esc(SHORT[k])} : points investis (valeur obtenue)">
@@ -192,9 +193,10 @@ function renderCar(ev) {
     <span class="pall"><button data-pall="0" aria-label="Tous les parchemins à 0">0</button><button data-pall="100" aria-label="Tous les parchemins à 100">100</button></span>
     ${openStat === 'pui' ? srcHtml('pui', ev) : ''}`;
   $('cmode').innerHTML = `<span>Points (${fmt(C.totalPoints(R))} au niveau ${R.level}) :</span>
-    <button class="chip" data-pmode="auto" aria-pressed="${!R.base}">Auto dans mes éléments</button>
+    <button class="chip" data-pmode="best" aria-pressed="${!R.base && R.pts === 'best'}">Auto : éléments ou Vitalité</button>
+    <button class="chip" data-pmode="auto" aria-pressed="${!R.base && R.pts !== 'best'}">Tout dans mes éléments</button>
     <button class="chip" data-pmode="man" aria-pressed="${!!R.base}">À la main</button>
-    <span style="flex-basis:100%">${left < 0 ? `<b class="neg">${fmt(-left)} points de trop.</b> ` : left > 0 && R.base ? `${fmt(left)} points restent à placer. ` : ''}Force, Intelligence, Chance, Agilité : 1 point jusqu'à 100, puis 2, 3 et 4. Vitalité 1 pour 1, Sagesse 3 pour 1.</span>`;
+    <span style="flex-basis:100%">${left < 0 ? `<b class="neg">${fmt(-left)} points de trop.</b> ` : left > 0 && R.base ? `${fmt(left)} points restent à placer. ` : ''}Force, Intelligence, Chance, Agilité : 1 point jusqu'à 100, puis 2, 3 et 4. Vitalité 1 pour 1, Sagesse 3 pour 1.${!R.base && R.pts === 'best' ? ` ${R._cap != null ? `Le site s'arrête à ${R._cap} dans chaque élément et met le reste en Vitalité : c'est mieux pour ta demande.` : 'Le site a comparé : tout dans les éléments est le mieux pour ce stuff.'}` : ''}</span>`;
 }
 function setTab(tab, scroll = true) {
   for (const p of document.querySelectorAll('[data-panel]')) p.classList.toggle('on', p.dataset.panel === tab);
@@ -477,7 +479,7 @@ function renderPicker(base) {
   if (q) list = list.filter(i => norm(i.n).includes(q) || norm(i.t).includes(q));
   const cur = S.eq[picking], key = $('sort').value;
   const rows = list.map(it => {
-    const ev = evaluate({ ...S.eq, [picking]: it.id });
+    const ev = evaluate({ ...S.eq, [picking]: it.id }, base.cap !== undefined ? { ...S.req, _cap: base.cap, _capFixed: true } : S.req);
     return { it, ev, d: { score: ev.obj - base.obj, dmg: ev.sc.dmg - base.sc.dmg, ehp: ev.sc.ehp - base.sc.ehp, lvl: it.lvl }, ok: ev.errs.length <= base.errs.length };
   });
   rows.sort((a, b) => key === 'lvl' ? b.d.lvl - a.d.lvl : (b.ok - a.ok) || (b.d[key] - a.d[key]));
@@ -700,7 +702,7 @@ function bind() {
     }
     else if (d.exos) { R.exos = d.exos; renderReq(); render(); setStatus(d.exos === 'none' ? 'Exos retirés : relance une optimisation pour un stuff sans exo.' : d.exos === 'auto' ? 'Exos choisis par l\'optimiseur.' : 'Exos réglés à la main : touche +0/+1 à côté de PA, PM, Portée.'); }
     else if (d.pall != null) { R.parcho = Object.fromEntries(C.CARACS.map(k => [k, +d.pall])); render(); setStatus(`Parchemins à ${d.pall}.`); }
-    else if (d.pmode) { R.base = d.pmode === 'man' ? C.autoBase(R) : null; render(); }
+    else if (d.pmode) { if (d.pmode === 'man') R.base = C.pointsBase(repR(LAST_EV || evaluate(S.eq))); else { R.base = null; R.pts = d.pmode === 'best' ? 'best' : 'elem'; } render(); }
     else if (d.cls) { R.cls = +d.cls; renderReq(); render(); }
     else if (d.model) { R.model = d.model; render(); }
     else if (d.sex) { R.sex = d.sex; renderReq(); render(); }
@@ -711,9 +713,9 @@ function bind() {
       if (d.mins === 'none') R.mins = {};
       else { // les stats PvP du stuff affiché deviennent des minimums (par ex. après avoir importé un stuff DofusBook)
         const ev = evaluate(S.eq); R.mins = {};
-        for (const k of ['ini', 'fui', 'esqPA', 'esqPM']) { const v = C.gameStat(ev.t, k); if (v > 0) R.mins[k] = v; }
+        for (const k of ['pv', 'ini', 'fui', 'esqPA', 'esqPM']) { const v = C.gameStat(ev.t, k); if (v > 0) R.mins[k] = v; }
       }
-      renderReq(); render(); setStatus(d.mins === 'none' ? 'Minimums effacés.' : 'Initiative, fuite et esquives de ce stuff fixées comme minimums : relance une optimisation pour trouver mieux avec au moins autant.');
+      renderReq(); render(); setStatus(d.mins === 'none' ? 'Minimums effacés.' : 'Vie, initiative, fuite et esquives de ce stuff fixées comme minimums : relance une optimisation pour trouver mieux avec au moins autant.');
     }
     else if (d.w) { R.w = +d.w; renderReq(); render(); setStatus('Priorité changée : relance une optimisation.'); }
     else if (d.minres != null) { R.minres = +d.minres; renderReq(); render(); setStatus('Résistances minimales changées : relance une optimisation.'); }
@@ -774,7 +776,7 @@ function bind() {
     if (el.dataset.parcho) { R.parcho = R.parcho || Object.fromEntries(C.CARACS.map(k => [k, C.parchoOf(R, k)])); R.parcho[el.dataset.parcho] = Math.max(0, Math.min(100, Math.floor(+el.value || 0))); render(); }
     else if (el.dataset.tgt) { R.tgt = { ...(R.tgt || { res: 0, fix: 0 }), [el.dataset.tgt]: Math.max(-500, Math.min(500, Math.round(+el.value || 0))) }; render(); }
     else if (el.dataset.min) { R.mins = { ...(R.mins || {}) }; const v = Math.max(0, Math.floor(+el.value || 0)); if (v) R.mins[el.dataset.min] = v; else delete R.mins[el.dataset.min]; renderReq(); render(); setStatus('Minimum changé : relance une optimisation.'); }
-    else if (el.dataset.base) { R.base = R.base || C.autoBase(R); R.base[el.dataset.base] = Math.max(0, Math.floor(+el.value || 0)); render(); }
+    else if (el.dataset.base) { R.base = R.base || C.pointsBase(LAST_EV ? repR(LAST_EV) : R); R.base[el.dataset.base] = Math.max(0, Math.floor(+el.value || 0)); render(); }
     else if (el.dataset.ovx && S.eq[picking]) { setOv(S.eq[picking], 'x', el.value || null); render(); setStatus(el.value ? `Exo ${el.value.toUpperCase()} noté sur ton exemplaire : il compte toujours, même en « Sans exo ».` : 'Exo retiré de ton exemplaire.'); }
     else if (el.dataset.ovk && S.eq[picking]) { setOv(S.eq[picking], el.dataset.ovk, Math.max(-9999, Math.min(9999, Math.trunc(+el.value || 0)))); render(); setStatus('Jet mis à jour : les totaux en tiennent compte.'); }
   });

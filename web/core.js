@@ -37,13 +37,23 @@
     }
     return c;
   }
+  // répartition auto : tout dans les éléments ; avec R._cap (choisi par le site, R.pts = 'best'), chaque élément
+  // s'arrête à _cap et le reste des points va en Vitalité (ex. 300 Force puis Vitalité, comme beaucoup de stuffs PvP)
   function autoBase(R) {
     const b = { vit: 0, sag: 0, for: 0, int: 0, cha: 0, agi: 0 };
     const els = R.elements.length ? R.elements : ['Terre'];
-    const share = Math.floor(totalPoints(R) / els.length);
-    for (const e of els) b[EL[e][0]] += elemPoints(share);
+    const share = Math.floor(totalPoints(R) / els.length), cap = R._cap;
+    for (const e of els) b[EL[e][0]] += cap == null ? elemPoints(share) : Math.min(cap, elemPoints(share));
+    if (cap != null) b.vit = Math.max(0, totalPoints(R) - CARACS.reduce((s, k) => s + statCost(k, b[k]), 0));
     return b;
   }
+  // paliers essayés : tout dans les éléments, puis arrêt à 300, 200, 100 ou 0 et le reste en Vitalité
+  function capList(R) {
+    const els = R.elements.length ? R.elements : ['Terre'];
+    const full = elemPoints(Math.floor(totalPoints(R) / els.length));
+    return [null, ...[300, 200, 100, 0].filter(c => c < full)];
+  }
+  const capAuto = R => R.pts === 'best' && !R.base && !R._capFixed;
   const pointsBase = R => R.base ? Object.fromEntries(CARACS.map(k => [k, Math.max(0, Math.floor(R.base[k] || 0))])) : autoBase(R);
   const parchoOf = (R, k) => R.parcho && R.parcho[k] != null ? Math.max(0, Math.min(M.PARCHO, Math.floor(R.parcho[k]))) : M.PARCHO;
   const pointsLeft = R => { const b = pointsBase(R); return totalPoints(R) - CARACS.reduce((s, k) => s + statCost(k, b[k]), 0); };
@@ -477,7 +487,7 @@
     esqPA: [0, [['sag', 10]]], esqPM: [0, [['sag', 10]]], retPA: [0, [['sag', 10]]], retPM: [0, [['sag', 10]]],
     pp: [100, [['cha', 10]]], pod: [1000, [['for', 0.2]]],
   };
-  const MINS = ['ini', 'fui', 'tac', 'esqPA', 'esqPM', 'retPA', 'retPM', 'pp'];
+  const MINS = ['pv', 'ini', 'fui', 'tac', 'esqPA', 'esqPM', 'retPA', 'retPM', 'pp'];
   // part donnée par la base et les caractéristiques (division entière, arrondie vers le bas comme en jeu)
   function derivPart(t, k) {
     const d = DERIV[k]; if (!d) return 0;
@@ -485,12 +495,12 @@
     for (const [c, q] of d[1]) v += q === 1 ? (t[c] || 0) : q < 1 ? Math.round((t[c] || 0) / q) : Math.floor((t[c] || 0) / q);
     return v;
   }
-  const gameStat = (t, k) => (t[k] || 0) + derivPart(t, k);
+  const gameStat = (t, k) => k === 'pv' ? t._hp : (t[k] || 0) + derivPart(t, k);
   // minimums de stats secondaires (R.mins = {ini: 3000, fui: 60…}) : pénalité par point manquant (contrainte dans CP-SAT)
-  const MIN_W = { ini: 0.002, fui: 0.05, tac: 0.05, esqPA: 0.05, esqPM: 0.05, retPA: 0.05, retPM: 0.05, pp: 0.02 };
+  const MIN_W = { pv: 0.002, ini: 0.002, fui: 0.05, tac: 0.05, esqPA: 0.05, esqPM: 0.05, retPA: 0.05, retPM: 0.05, pp: 0.02 };
   function minsPen(t, R) {
     let p = 0;
-    if (R.mins) for (const k of MINS) if (R.mins[k]) p += Math.max(0, R.mins[k] - gameStat(t, k)) * MIN_W[k];
+    if (R.mins) for (const k of MINS) if (R.mins[k]) p += Math.max(0, R.mins[k] - (k === 'pv' ? 50 + 5 * R.level + t.vit : gameStat(t, k))) * MIN_W[k];
     return p;
   }
 
@@ -526,6 +536,15 @@
 
   // évalue un stuff en choisissant les meilleurs exos ; exo = {pa,pm,po} retenus, carry = objet qui porte chacun
   function evalStuff(db, its, R, refs, base, raw0, fast) {
+    // répartition des points choisie par le site : on garde le meilleur palier (hors optimisation : fast)
+    if (!fast && capAuto(R)) {
+      let best = null;
+      for (const c of capList(R)) {
+        const r = evalStuff(db, its, { ...R, _cap: c, _capFixed: true }, refs, null, null, false);
+        if (!best || r.obj > best.obj + 1e-12) { best = r; best.cap = c; }
+      }
+      return best;
+    }
     const raw = raw0 || rawTotals(db, its, R, base), cl = cloner(db.stats);
     // le score ne baisse jamais avec un exo de plus : on essaie d'abord les ensembles maximaux ;
     // les autres seulement si une condition d'objet (PA/PM) n'est pas remplie
@@ -714,6 +733,22 @@
       }
       return best;
     };
+    // répartition des points (R.pts = 'best') : après une course, palier le meilleur pour ce stuff, puis on réajuste
+    // les objets à ce palier (un stuff à 300 Force + Vitalité ne prend pas les mêmes objets) ; comparaison sur la vraie valeur
+    const full = (goal, refs, eq) => evalStuff(db, Object.values(eq).filter(Boolean).map(id => BY[id]), { ...R, goal }, refs, null, null, false);
+    const capRun = async (goal, refs, label, extra = null, starts0 = null, nk) => {
+      const r = await run(goal, refs, label, extra, starts0, nk);
+      if (!capAuto(R)) return r;
+      let best = { eq: r.eq, obj: full(goal, refs, r.eq).obj };
+      for (let i = 0; i < 3; i++) {
+        const c = full(goal, refs, best.eq).cap;
+        if (c == null) break;
+        const r2 = await run(goal, refs, label + ' + Vitalité', { ...(extra || {}), _cap: c, _capFixed: true }, [best.eq], 1);
+        const o = full(goal, refs, r2.eq).obj;
+        if (o > best.obj + 1e-9) best = { eq: r2.eq, obj: o }; else break;
+      }
+      return best;
+    };
     let refs = opts.refs;
     // stuff « do pou » comme départ : un stuff élémentaire ne devient pas do pou objet par objet
     // (il faut beaucoup de do pou d'un coup pour que la poussée vaille les sorts élémentaires)
@@ -722,13 +757,14 @@
       starts0All.push(p.eq);
     }
     if (!refs) {
-      const d = await run('dmg', { dmg: 3000, ehp: 7000 }, 'Dégâts max');
-      const e = await run('ehp', { dmg: 3000, ehp: 7000 }, 'Survie max');
-      const dv = ctx.ev(d.eq).sc.dv, evv = ctx.ev(e.eq).sc.ehp;
+      const d = await capRun('dmg', { dmg: 3000, ehp: 7000 }, 'Dégâts max');
+      const e = await capRun('ehp', { dmg: 3000, ehp: 7000 }, 'Survie max');
+      const dv = full('dmg', null, d.eq).sc.dv, evv = full('ehp', null, e.eq).sc.ehp;
       refs = { dmg: dv, ehp: evv };
       starts0All.push(d.eq, e.eq);
     }
-    let res = await run(R.goal, refs, 'Objectif demandé');
+    let res = await capRun(R.goal, refs, 'Objectif demandé');
+    if (capAuto(R)) res = { eq: res.eq, obj: full(R.goal, refs, res.eq).obj };
     // paliers de PA/PM : depuis le meilleur stuff, on force 12 PA et/ou 6 PM (le saut demande souvent
     // de changer plusieurs objets à la fois), puis on revient à la vraie demande
     const cR = { ...R, goal: R.goal }, cEv = makeEval(db, cR, null, BY), cur = cEv(res.eq, refs);
@@ -740,9 +776,10 @@
       say(`Essai ${st.minpa ? st.minpa + ' PA' : ''}${st.minpa && st.minpm ? ' et ' : ''}${st.minpm ? st.minpm + ' PM' : ''}`);
       const a = await run(R.goal, refs, `Essai ${st.minpa ? st.minpa + ' PA' : ''}${st.minpm ? ' ' + st.minpm + ' PM' : ''}`, st, [res.eq], opts.tierKicks ?? 1);
       const b = await localSearch(db, R, a.eq, refs, { ...ctx, ev: cEv });
-      if (b.obj > res.obj + 1e-9) res = b;
+      if (capAuto(R)) { const o = full(R.goal, refs, b.eq).obj; if (o > res.obj + 1e-9) res = { eq: b.eq, obj: o }; }
+      else if (b.obj > res.obj + 1e-9) res = b;
     }
-    const fin = makeEval(db, R, gel, BY)(res.eq, refs);
+    const fin = capAuto(R) ? full(R.goal, refs, res.eq) : makeEval(db, R, gel, BY)(res.eq, refs);
     return { eq: res.eq, refs, ev: fin };
   }
 
@@ -798,6 +835,6 @@
     return out;
   }
 
-  root.Core = { DERIV, MINS, derivPart, gameStat, compareLevels, compareElements, ELEMENTS, weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, elemK, pushValue, itemLines, itemVal, fixedExo, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
+  root.Core = { capList, DERIV, MINS, derivPart, gameStat, compareLevels, compareElements, ELEMENTS, weaponSpell, resAvg, lockedSpells, CAP, EXO, FORGE, canExo, exoAssign, exoCandidates, evalStuff, H, setSpells, levelSpells, classSpells, rotation, castValue, critChance, hit, hitRange, bestEl, elemK, pushValue, itemLines, itemVal, fixedExo, M, EL, LIMIT, SLOTKEYS, CARACS, totals, condOk, condText, errors, score, objective, baseStats, elemPoints, statCost, autoBase, pointsBase, parchoOf, pointsLeft, totalPoints, optimize, pool, usable, makeEval };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

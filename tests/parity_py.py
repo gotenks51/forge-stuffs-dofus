@@ -9,5 +9,5 @@ out = []
 for c in data['cases']:
     R = c['R']
     obj, sc, t, errs = rs.objective(c['ids'], R, R['goal'], data['refs'])
-    out.append({'obj': obj, 'dmg': sc['dmg'], 'ehp': sc['ehp'], 'exo': t['_exo'], 't': {k: t.get(k, 0) for k in data['keys']}, 'g': {k: rs.game_stat(t, k) for k in rs.DERIV}})
+    out.append({'cap': t.get('_cap'), 'obj': obj, 'dmg': sc['dmg'], 'ehp': sc['ehp'], 'exo': t['_exo'], 't': {k: t.get(k, 0) for k in data['keys']}, 'g': {k: rs.game_stat(t, k) for k in rs.DERIV}})
 sys.stdout.write(json.dumps(out))
