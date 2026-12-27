@@ -462,10 +462,9 @@
     const r = RES.reduce((s, k) => s + Math.min(M.RES_CAP, t[k]), 0) / 500;
     const f = FIX.reduce((s, k) => s + t[k], 0) / 5 / M.HIT_REF;
     const ehp = hp / Math.max(0.05, 1 - r - f) + M.K_RPOU * t.rPou + M.K_RCRI * t.rCri;
-    // dv : valeur des dégâts pour l'optimiseur. Hybride (R.cells = 4) : 2√(sorts × poussée), qui vaut la somme
-    // quand les deux sont égaux et chute si l'un manque : le stuff doit être aussi fort en élément qu'en do pou
-    const dmg = (elem + push) * pmf;
-    const dv = +R.cells === 4 ? 2 * Math.sqrt(Math.max(0, elem) * Math.max(0, push)) * pmf : dmg;
+    // dv : valeur des dégâts pour l'optimiseur (= la somme ; l'essai 2√(sorts × poussée) du mode hybride sacrifiait
+    // trop d'élément : remplacé par un minimum de do pou, R.minpou)
+    const dmg = (elem + push) * pmf, dv = dmg;
     return { dmg, dv, elem: elem * pmf, push: push * pmf, ehp, hp, res: r * 100 };
   }
 
@@ -474,7 +473,8 @@
   function objective(sc, t, errs, R, refs) {
     // R._soft (interne à l'optimiseur du navigateur) : pénalités adoucies pour traverser les zones interdites
     const ks = R._soft ?? 1;
-    let pen = ks * (errs.length * 5 + Math.max(0, R.minpa - t.pa) * 3 + Math.max(0, R.minpm - t.pm) * 3 + Math.max(0, R.minpo - t.po) * 2);
+    let pen = ks * (errs.length * 5 + Math.max(0, R.minpa - t.pa) * 3 + Math.max(0, R.minpm - t.pm) * 3 + Math.max(0, R.minpo - t.po) * 2
+      + Math.max(0, (R.minpou || 0) - t.doPou) * 0.01); // do pou minimum (stuff hybride)
     // PvP : pas de résistance négative, et une moyenne minimale de résistances % (plafonnées à 50)
     if (R.mode === 'pvp') {
       pen += RES.reduce((s, k) => s + Math.max(0, -t[k]), 0) * 0.05;

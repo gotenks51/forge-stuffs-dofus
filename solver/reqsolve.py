@@ -490,9 +490,8 @@ def score(t, R):
     r = sum(min(M['RES_CAP'], t[k]) for k in RES) / 500
     f = sum(t[k] for k in FIX) / 5 / M['HIT_REF']
     ehp = hp / max(0.05, 1 - r - f) + M['K_RPOU'] * t['rPou'] + M['K_RCRI'] * t['rCri']
-    # dv : valeur des dégâts pour l'optimiseur ; hybride (cells = 4) : 2√(sorts × poussée), comme en JS
-    dmg = (elem + push) * pmf
-    dv = 2 * math.sqrt(max(0, elem) * max(0, push)) * pmf if R.get('cells') == 4 else dmg
+    # dv : valeur des dégâts pour l'optimiseur (= la somme, comme en JS ; minimum de do pou : R['minpou'])
+    dmg = dv = (elem + push) * pmf
     return dict(dmg=dmg, dv=dv, elem=elem * pmf, push=push * pmf, ehp=ehp, hp=hp, res=r * 100)
 
 
@@ -533,7 +532,7 @@ def objective1(ids, R, goal, refs, exo):
     sc = score(t, R)
     errs = errors(ids, t, R)
     pen = len(errs) * 5 + max(0, R['minpa'] - t['pa']) * 3 + max(0, R['minpm'] - t['pm']) * 3 \
-        + max(0, R['minpo'] - t['po']) * 2
+        + max(0, R['minpo'] - t['po']) * 2 + max(0, (R.get('minpou') or 0) - t['doPou']) * 0.01
     if R['mode'] == 'pvp':   # PvP : pas de résistance négative, moyenne minimale de résistances % (plafond 50)
         pen += sum(max(0, -t[k]) for k in RES) * 0.05
         pen += max(0, R.get('minres', 0) - res_avg(t)) * 0.2
@@ -665,6 +664,8 @@ def cp_solve(R, goal, refs, lin, tl=60, lam=None):
     m.Add(T['pa'] >= R['minpa'])
     m.Add(T['pm'] >= R['minpm'])
     m.Add(T['po'] >= R['minpo'])
+    if R.get('minpou'):
+        m.Add(T['doPou'] >= int(R['minpou']))
     m.Add(T['cri'] + M['SPELL_CRIT'] <= 100)
     if R['mode'] == 'pvp':
         for r in RES:

@@ -123,10 +123,13 @@ Vérifications déjà faites :
   L'optimiseur du navigateur part aussi d'un stuff do pou quand R.cells > 0 (un stuff élémentaire ne devient pas do pou
   objet par objet). Iop 199 Terre do pou PvP : 615 do pou, Intimidation (3 cases) ≈ 560 contre un obstacle ; exact : 2 220 de poussée/tour.
   Le modèle trouve un stuff élémentaire légèrement meilleur en « Dégâts max » (3 147 contre 2 828 à 30 % de rés.).
-- Hybride (R.cells = 4, « Hybride : autant d'élément que de do pou ») : l'optimiseur maximise sc.dv = 2√(sorts × poussée) × facteur PM
-  au lieu de la somme (refs et CP-SAT aussi : grad sur 'dv') ; sc.dmg affiché reste la somme. Iop 199 Terre hybride PvP :
-  901 force + 524 do pou, suite Intimidation ×2/tour + Concentration ×3 + Violence. Valeur d'un point (Iop Terre 199) :
-  1 do Terre ≈ 3,6 à 3,8 force (Concentration a peu de dégâts de base), 1 % do sorts ≈ 15 force.
+- Hybride (R.cells = 4, « Hybride : élément + un minimum de do pou ») : dégâts = somme (sorts + poussée, ½ des poussées
+  contre un obstacle) et do pou minimum R.minpou (≈ 2 × niveau par défaut au choix du mode ; pénalité 0,01 par point manquant
+  en JS/Python, contrainte dans CP-SAT). Le premier essai, 2√(sorts × poussée), sacrifiait la Terre (619 force, 0 do Terre,
+  40 % de rés) : abandonné le 27/12/2026. Équilibré par défaut : w = 0,6 (« Plutôt dégâts ») ; à 0,5 en PvP l'optimiseur
+  bascule vers des stuffs très résistants. Iop 199 Terre hybride PvP, w 0,6, do pou ≥ 400 (navigateur = exact) :
+  2 482 dégâts / 5 148 PV eff., 1 085 force, 104 do Terre, 415 do pou — mieux que le stuff DofusBook d-bk.net/fr/d/1cpUn
+  sur tout (2 155 / 4 968, 965 force, 95, 388 ; sans sa forgemagie). Valeur d'un point (Iop Terre 199) : 1 do Terre ≈ 3,6 force.
 - Poussée, modèle générique : (niveau/2 + 32 + do pou) × cases/4 (0, 4 ou 8 cases bloquées par tour).
 - Facteur PM : 1 + 0,08 × (min(PM, 7) − 5).
 - Survie : PV / (1 − rés% moyenne (plafond 50) − rés fixes moyennes/400) + 0,5 × rés poussée + 0,5 × rés crit.

@@ -14,7 +14,7 @@ const SLOT = Object.fromEntries(SLOTS.map(s => [s[0], s]));
 const ELS = [['Terre', 'terre'], ['Feu', 'feu'], ['Eau', 'eau'], ['Air', 'air']];
 const GOALS = [['bal', 'Équilibré', 'resTous'], ['dmg', 'Dégâts max', 'dommages'], ['pou', 'Do pou max', 'dmgPoussee'], ['ehp', 'Survie max', 'pv'], ['sag', 'Sagesse (XP)', 'sagesse'], ['pp', 'Prospection (drop)', 'pp']];
 const MODES = [['pvp', 'PvP'], ['pvm', 'PvM']];
-const PUSHES = [[0, 'Aucun'], [4, 'Hybride : autant d\'élément que de do pou'], [8, 'Do pou d\'abord (toujours contre un obstacle)']];
+const PUSHES = [[0, 'Aucun'], [4, 'Hybride : élément + un minimum de do pou'], [8, 'Do pou d\'abord (toujours contre un obstacle)']];
 const SHOW = ['pa', 'pm', 'po', 'vit', 'for', 'int', 'cha', 'agi', 'pui', 'do', 'doT', 'doF', 'doE', 'doA', 'cri', 'doCri', 'doPou', 'sag', 'pp', 'ini', 'tac', 'fui', 'retPA', 'retPM', 'esqPA', 'esqPM', 'rPou', 'rCri', 'invo', 'soin'];
 
 let DB, BY, PRESETS = [], CLS = {};
@@ -22,9 +22,9 @@ let S = null, picking = 'hat', hist = [], saved = [], busy = false;
 let store = null, shared = null, demandes = [], solutions = {}, local = false;
 const refsBySig = {};
 
-const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.5, minpa: 11, minpm: 6, minpo: -6, minres: 20, exos: 'auto', roll: 'good', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
+const defReq = () => ({ cls: 8, level: 150, elements: ['Terre'], cells: 4, mode: 'pvp', goal: 'bal', w: 0.6, minpa: 11, minpm: 6, minpo: -6, minpou: 300,  minres: 20, exos: 'auto', roll: 'good', rare: true, excluded: [], parcho: null, base: null, xpa: 0, xpm: 0, xpo: 0, sex: 'm', model: 'sorts', tgt: { res: 0, fix: 0 }, ov: {} });
 const defaults = () => ({ req: defReq(), eq: {}, name: 'Mon stuff', pel: 'Terre', pprof: 'hybride', pmode: 'bal' });
-const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0, R.ov || {}, !!R.mine]);
+const sig = R => JSON.stringify([R.cls, R.model, R.level, R.elements, R.cells, R.mode, R.minpa, R.minpm, R.minpo, +R.cells ? R.minpou || 0 : 0, R.mode === 'pvp' ? R.minres || 0 : 0, R.exos, R.roll, R.rare, R.excluded, R.parcho || null, R.base || null, R.xpa || 0, R.xpm || 0, R.xpo || 0, R.ov || {}, !!R.mine]);
 const refs = () => refsBySig[sig(S.req)];
 
 let ROWS = 46, IMGV = ''; // IMGV : version des planches d'icônes (une ancienne planche gardée par le navigateur décalerait tout)
@@ -67,6 +67,7 @@ function renderReq() {
   $('pushes').innerHTML = PUSHES.map(([v, n]) => `<button class="chip" data-push="${v}" aria-pressed="${+R.cells === v}"><img src="img/stats/dmgPoussee.png" alt="">${n}</button>`).join('');
   $('goals').innerHTML = GOALS.map(([k, n, ic]) => `<button class="chip" data-goal="${k}" aria-pressed="${R.goal === k}"><img src="img/stats/${ic}.png" alt="">${n}</button>`).join('');
   for (const k of ['minpa', 'minpm', 'minpo', 'w', 'roll']) $(k).value = R[k];
+  $('minpou').value = R.minpou || 0; $('minpouw').hidden = !+R.cells;
   $('rare').checked = R.rare;
   $('mine').checked = !!R.mine;
   $('minresw').hidden = R.mode !== 'pvp';
@@ -228,6 +229,7 @@ function render() {
   if (t.pa < R.minpa) extra.push(`PA ${t.pa} sous le minimum demandé (${R.minpa})`);
   if (t.pm < R.minpm) extra.push(`PM ${t.pm} sous le minimum demandé (${R.minpm})`);
   if (t.po < R.minpo) extra.push(`Portée ${t.po} sous le minimum demandé (${R.minpo})`);
+  if (+R.cells && t.doPou < (R.minpou || 0)) extra.push(`Do pou ${t.doPou} sous le minimum demandé (${R.minpou})`);
   if (R.mode === 'pvp' && C.resAvg(t) < (R.minres || 0)) extra.push(`Résistances moyennes ${fmt(C.resAvg(t))} % sous le minimum demandé (${R.minres} %)`);
   const left = C.pointsLeft(R);
   if (left < 0) extra.push(`${fmt(-left)} points de caractéristique dépensés en trop`);
@@ -661,7 +663,13 @@ function bind() {
     else if (d.advlv && ADV) { const l = ADV.lv.find(x => x.need === +d.advlv); push(); R.level = l.need; R.elements = [ADV.best.el]; S.eq = { ...l.eq }; S.name = reqLabel(R); renderReq(); render(); setTab('stuff'); setStatus(`Niveau ${l.need} : stuff chargé, touche « Améliorer ce stuff » pour l'affiner.`); }
     else if (d.minres != null) { R.minres = +d.minres; renderReq(); render(); setStatus('Résistances minimales changées : relance une optimisation.'); }
     else if (d.el) { const i = R.elements.indexOf(d.el); if (i >= 0 && R.elements.length > 1) R.elements.splice(i, 1); else if (i < 0) R.elements.push(d.el); renderReq(); render(); }
-    else if (d.push != null) { R.cells = +d.push; renderReq(); render(); }
+    else if (d.push != null) {
+      R.cells = +d.push;
+      // hybride : par défaut environ 2 do pou par niveau (≈ 400 au niveau 200, comme les stuffs hybrides courants)
+      if (R.cells === 4) R.minpou = Math.round(R.level * 2 / 10) * 10;
+      else if (R.cells === 8) R.minpou = R.minpou || 0;
+      renderReq(); render();
+    }
     else if (d.goal) { R.goal = d.goal; if (d.goal === 'pou' && !+R.cells) R.cells = 8; renderReq(); render(); } // do pou sans poussée : rien à optimiser
     else if (d.unex) { R.excluded = R.excluded.filter(x => x !== +d.unex); renderReq(); render(); }
     else if (d.slot) openSheet(d.slot);
@@ -689,7 +697,7 @@ function bind() {
   $('lvl').onchange = () => { S.req.level = Math.max(1, Math.min(200, +$('lvl').value || 150)); renderReq(); render(); };
   $('lvlr').oninput = () => { $('lvl').value = $('lvlr').value; };
   $('lvlr').onchange = () => { S.req.level = +$('lvlr').value; renderReq(); render(); };
-  for (const k of ['minpa', 'minpm', 'minpo']) $(k).onchange = () => { S.req[k] = +$(k).value; render(); };
+  for (const k of ['minpa', 'minpm', 'minpo', 'minpou']) $(k).onchange = () => { S.req[k] = +$(k).value; render(); };
   $('w').onchange = () => { S.req.w = +$('w').value; render(); };
   $('roll').onchange = () => { S.req.roll = $('roll').value; render(); };
   $('rare').onchange = () => { S.req.rare = $('rare').checked; render(); };
@@ -741,6 +749,7 @@ async function start(data) {
   S = Object.assign(defaults(), data && data.S ? data.S : {});
   S.req = Object.assign(defReq(), S.req || {});
   if (!S.req.ov) S.req.ov = {}; // anciennes sauvegardes
+  if (S.req.minpou == null) S.req.minpou = +S.req.cells === 4 ? Math.round(S.req.level * 2 / 10) * 10 : 0;
   if (!S.req.exos) { S.req.exos = 'auto'; S.req.xpa = S.req.xpm = S.req.xpo = 0; } // anciennes sauvegardes
   if (!S.req.rollV) { S.req.roll = 'good'; S.req.rollV = 1; } // jets réalistes par défaut
   if (S.req.minres == null) S.req.minres = 20; // PvP : résistances minimales par défaut
